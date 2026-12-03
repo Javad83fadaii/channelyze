@@ -1,0 +1,317 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block content %}
+  {% include "categories/_stale_banner.html" %}
+
+  {% if import_report %}
+    <section class="panel import-summary ws-import-summary">
+      <div class="section-head">
+        <h2 class="panel-title">نتیجه ایمپورت اکسل</h2>
+        <button type="button" class="icon-btn" data-dismiss-summary aria-label="بستن">×</button>
+      </div>
+      <div class="stat-grid">
+        <div class="stat-card"><span class="stat-label">حالت</span><strong class="stat-value">{% if import_report.mode == "replace" %}جایگزینی{% else %}افزودن موارد جدید{% endif %}</strong></div>
+        <div class="stat-card"><span class="stat-label">دسته‌های ساخته‌شده</span><strong class="stat-value">{{ import_report.categories_created }}</strong></div>
+        <div class="stat-card"><span class="stat-label">کلیدواژه‌های افزوده</span><strong class="stat-value">{{ import_report.created }}</strong></div>
+        <div class="stat-card"><span class="stat-label">تکراری رد‌شده</span><strong class="stat-value">{{ import_report.duplicates }}</strong></div>
+        <div class="stat-card"><span class="stat-label">بدون تغییر</span><strong class="stat-value">{{ import_report.unchanged }}</strong></div>
+        <div class="stat-card"><span class="stat-label">اختلاف امتیاز</span><strong class="stat-value">{{ import_report.score_differences }}</strong></div>
+        <div class="stat-card"><span class="stat-label">سطر نامعتبر</span><strong class="stat-value">{{ import_report.invalid }}</strong></div>
+        {% if import_report.mode == "replace" %}
+          <div class="stat-card"><span class="stat-label">کلیدواژه‌های حذف‌شده</span><strong class="stat-value">{{ import_report.deleted }}</strong></div>
+        {% endif %}
+      </div>
+      {% if import_report.backup_path %}
+        <p class="form-hint">نسخه پشتیبان: <code dir="ltr">{{ import_report.backup_path }}</code></p>
+      {% endif %}
+    </section>
+  {% endif %}
+
+  <div class="workspace" id="workspace" data-open-panel="{{ open_panel }}">
+    <section class="ws-toolbar" aria-label="نوار ابزار دسته‌ها و کلیدواژه‌ها">
+      <div class="ws-toolbar-main">
+        <button type="button" class="btn btn-compact" data-open="add-category">+ دستهٔ جدید</button>
+
+        <form class="ws-search" id="ws-search-form" role="search">
+          <input type="search" id="ws-search-input" name="q" value="{{ request.GET.q|default:'' }}" placeholder="جستجوی کلیدواژه…" autocomplete="off" aria-label="جستجوی کلیدواژه">
+          <button type="submit" class="btn btn-secondary btn-compact">جستجو</button>
+        </form>
+
+        <div class="segmented" role="group" aria-label="فیلتر کلیدواژه‌ها">
+          <button type="button" class="segmented-btn is-active" data-ws-filter="all">همه</button>
+          <button type="button" class="segmented-btn" data-ws-filter="frequent">پرتکرار</button>
+          <button type="button" class="segmented-btn" data-ws-filter="inactive">غیرفعال</button>
+        </div>
+
+        <div class="ws-toolbar-actions">
+          <button type="button" class="btn btn-secondary btn-compact" data-open="import">ایمپورت اکسل</button>
+          <a class="btn btn-secondary btn-compact" href="{% url 'categories:workspace_export' %}">خروجی اکسل</a>
+          <button type="button" class="btn btn-secondary btn-compact" data-open="preview">پیش‌نمایش</button>
+          <form method="post" action="{% url 'categories:categorize_start' %}" class="inline-form">
+            {% csrf_token %}
+            <button class="btn btn-secondary btn-compact" type="submit">دسته‌بندی مجدد</button>
+          </form>
+          <button type="button" class="btn btn-secondary btn-compact" data-open="settings">تنظیمات</button>
+          <button type="button" class="btn btn-secondary btn-compact" id="ws-density" title="تغییر تراکم جدول">فشرده</button>
+        </div>
+      </div>
+      <div class="ws-status">
+        <span><b data-total-keywords>{{ total_keywords }}</b> کلیدواژه</span>
+        <span>{{ total_channels }} کانال</span>
+        <span id="ws-filter-note" class="muted"></span>
+        <span class="ws-hint">برای ویرایش نام دسته، روی آن کلیک کنید.</span>
+      </div>
+    </section>
+
+    <div id="ws-flash" class="alert alert-info" hidden></div>
+
+    <details class="ws-bulk">
+      <summary>عملیات گروهی روی کلیدواژه‌های انتخاب‌شده</summary>
+      <form id="workspace-bulk-form" method="post" action="{% url 'categories:keyword_bulk_edit' %}" class="import-form">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="workspace">
+        <div class="form-row">
+          <label class="field">
+            <span class="field-label">عملیات</span>
+            <select name="action">
+              <option value="deactivate">غیرفعال کردن</option>
+              <option value="activate">فعال کردن</option>
+              <option value="move">انتقال به دسته</option>
+              <option value="strength">تغییر نوع</option>
+              <option value="score_posts">تغییر امتیاز پست</option>
+              <option value="delete">حذف</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-label">نوع جدید</span>
+            <select name="strength">
+              <option value="strong">قوی</option>
+              <option value="weak">ضعیف</option>
+              <option value="penalty">جریمه</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-label">امتیاز پست جدید</span>
+            <input type="number" step="any" name="score_posts" placeholder="مثلاً 0">
+          </label>
+          <label class="field">
+            <span class="field-label">دسته مقصد</span>
+            <select name="category">
+              {% for group in groups %}
+                {% for category in group.categories %}
+                  <option value="{{ category.pk }}">{{ category.name }}</option>
+                {% endfor %}
+              {% endfor %}
+            </select>
+          </label>
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-compact" type="submit">اعمال روی انتخاب‌شده‌ها</button>
+          <span class="form-hint">تیک کنار هر کلیدواژه در نمای باز‌شده.</span>
+        </div>
+      </form>
+    </details>
+
+    <div id="ws-search-results" class="workspace-search-results"{% if not initial_search %} hidden{% endif %}>
+      {% if initial_search %}
+        {% for group in initial_search.groups %}
+          <section class="kw-search-group" data-category-id="{{ group.id }}">
+            <header class="kw-search-head"><strong>{{ group.name }}</strong><span class="chip">{{ group.group }}</span><span class="count-chip">{{ group.count }} نتیجه</span></header>
+            {{ group.html|safe }}
+          </section>
+        {% empty %}
+          <div class="empty-state ws-empty"><h3>نتیجه‌ای پیدا نشد</h3><p>عبارت دیگری را امتحان کنید.</p></div>
+        {% endfor %}
+      {% endif %}
+    </div>
+
+    <div id="ws-accordion" class="workspace-accordion"{% if initial_search %} hidden{% endif %}>
+      {% for group in groups %}
+        <section class="kw-group" data-group="{{ group.name }}">
+          <header class="kw-group-head">
+            <h2 class="kw-group-title">{{ group.name }}</h2>
+            <span class="count-chip">{{ group.categories|length }} دسته</span>
+            {% if group.name != "بدون گروه" %}
+              <button type="button" class="btn-link" data-action="rename-group" data-group="{{ group.name }}">تغییر نام گروه</button>
+            {% endif %}
+          </header>
+          {% for category in group.categories %}
+            <article class="kw-cat{% if not category.is_active %} is-inactive{% endif %}" data-category-id="{{ category.pk }}" data-category-name="{{ category.name }}" data-group="{{ category.group }}" data-active="{% if category.is_active %}1{% else %}0{% endif %}">
+              <header class="kw-cat-head">
+                <button type="button" class="kw-cat-toggle" data-action="toggle-category" aria-expanded="false" aria-label="نمایش کلیدواژه‌های {{ category.name }}">
+                  <span class="kw-caret" aria-hidden="true">▾</span>
+                  <span class="kw-color" style="background:{{ category.color }}" data-color-dot aria-hidden="true"></span>
+                </button>
+
+                <span class="kw-cat-name" contenteditable="true" spellcheck="false" role="textbox" aria-label="نام دسته {{ category.name }}" data-action="rename-category" data-original="{{ category.name }}">{{ category.name }}</span>
+
+                {% if category.group %}
+                  <button type="button" class="chip" data-action="move-group" title="تغییر گروه">{{ category.group }}</button>
+                {% else %}
+                  <button type="button" class="chip chip-muted" data-action="move-group" title="انتخاب گروه">بدون گروه</button>
+                {% endif %}
+
+                <span class="kw-counters">
+                  <span class="kw-stat">قوی <b data-count="strong">{{ category.strong_count }}</b></span>
+                  <span class="kw-stat">ضعیف <b data-count="weak">{{ category.weak_count }}</b></span>
+                  <span class="kw-stat">جریمه <b data-count="penalty">{{ category.penalty_count }}</b></span>
+                  <span class="kw-stat">غیرفعال <b data-count="inactive">{{ category.inactive_count }}</b></span>
+                  <span class="kw-stat">کانال <b data-count="channels">{{ category.channel_count }}</b></span>
+                  <span class="kw-stat kw-stat-total">کل <b data-count="total">{{ category.keyword_total }}</b></span>
+                </span>
+
+                <span class="kw-switches">
+                  <label class="switch" title="فعال بودن دسته">
+                    <input type="checkbox" data-action="category-active" {% if category.is_active %}checked{% endif %} aria-label="فعال بودن {{ category.name }}">
+                    <span class="switch-track" aria-hidden="true"></span>
+                  </label>
+                  <label class="switch switch-commercial" title="دستهٔ تجاری">
+                    <input type="checkbox" data-action="category-commercial" {% if category.is_commercial %}checked{% endif %} aria-label="تجاری بودن {{ category.name }}">
+                    <span class="switch-track" aria-hidden="true"></span>
+                  </label>
+                </span>
+
+                <details class="kw-menu">
+                  <summary aria-label="عملیات {{ category.name }}">⋯</summary>
+                  <div class="kw-menu-body">
+                    <label class="menu-color">رنگ
+                      <input type="color" value="{{ category.color }}" data-action="category-color" aria-label="رنگ {{ category.name }}">
+                    </label>
+                    <button type="button" data-action="move-group">انتقال / گروه جدید</button>
+                    <button type="button" data-action="merge-category">ادغام در دستهٔ دیگر</button>
+                    <button type="button" class="danger" data-action="delete-category">حذف دسته</button>
+                  </div>
+                </details>
+              </header>
+              <div class="kw-cat-body" hidden></div>
+            </article>
+          {% endfor %}
+        </section>
+      {% empty %}
+        <div class="empty-state ws-empty">
+          <h3>هنوز دسته‌ای نساخته‌اید</h3>
+          <p>با «دستهٔ جدید» شروع کنید یا کلیدواژه‌ها را از اکسل ایمپورت کنید.</p>
+          <button type="button" class="btn" data-open="add-category">ساخت اولین دسته</button>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="ws-drawer-backdrop" hidden></div>
+
+  <aside class="ws-drawer" id="ws-drawer" hidden aria-modal="true" role="dialog" aria-labelledby="ws-drawer-title">
+    <header class="ws-drawer-head">
+      <h2 id="ws-drawer-title">ایمپورت اکسل</h2>
+      <button type="button" class="icon-btn" data-close-drawer aria-label="بستن">×</button>
+    </header>
+    <div class="ws-drawer-body">
+      <section data-panel="import" hidden>
+        <p class="panel-text">فایل اکسل را در پوشه <code>data_input</code> بگذارید و انتخاب کنید. شیت پیش‌فرض «فهرست کامل» است.</p>
+        <form method="post" enctype="multipart/form-data" class="import-form" action="{% url 'categories:keyword_import' %}" id="ws-import-form">
+          {% csrf_token %}
+          <label class="field">
+            <span class="field-label">فایل xlsx داخل data_input</span>
+            <select name="file_name">
+              <option value="">— انتخاب کنید —</option>
+              {% for file in files %}<option value="{{ file }}">{{ file }}</option>{% endfor %}
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-label">یا آپلود فایل کوچک</span>
+            <input type="file" name="upload_file" accept=".xlsx,.xlsm">
+          </label>
+          <label class="field">
+            <span class="field-label">نام شیت (اختیاری)</span>
+            <input type="text" name="sheet" placeholder="فهرست کامل">
+          </label>
+          <label class="field">
+            <span class="field-label">حالت ایمپورت</span>
+            <select name="mode" id="ws-import-mode">
+              <option value="add" selected>فقط افزودن موارد جدید</option>
+              <option value="replace">جایگزینی کلیدواژه‌ها</option>
+            </select>
+          </label>
+          <label class="choice ws-replace-confirm" hidden>
+            <input type="checkbox" name="confirm_replace">
+            <span>تأیید می‌کنم کلیدواژه‌ها جایگزین شوند؛ نسخه پشتیبان خودکار گرفته می‌شود.</span>
+          </label>
+          <div class="form-actions">
+            <button class="btn" type="submit">شروع ایمپورت</button>
+            <span class="form-hint">دسته‌ها و دسته‌بندی کانال‌ها در حالت جایگزینی دست‌نخورده می‌مانند.</span>
+          </div>
+        </form>
+      </section>
+
+      <section data-panel="settings" hidden>
+        <form method="post" action="{% url 'categories:workspace_settings' %}" class="import-form">
+          {% csrf_token %}
+          <div class="form-row">
+            <label class="field"><span class="field-label">{{ settings_form.min_score.label }}</span>{{ settings_form.min_score }}</label>
+            <label class="field"><span class="field-label">{{ settings_form.posts_cap.label }}</span>{{ settings_form.posts_cap }}</label>
+            <label class="field"><span class="field-label">{{ settings_form.posts_only_min_score.label }}</span>{{ settings_form.posts_only_min_score }}</label>
+            <label class="field"><span class="field-label">{{ settings_form.strong_score.label }}</span>{{ settings_form.strong_score }}</label>
+            <label class="field"><span class="field-label">{{ settings_form.relative_cutoff.label }}</span>{{ settings_form.relative_cutoff }}</label>
+            <label class="field"><span class="field-label">{{ settings_form.max_categories.label }}</span>{{ settings_form.max_categories }}</label>
+            <label class="field"><span class="field-label">{{ settings_form.post_limit.label }}</span>{{ settings_form.post_limit }}</label>
+            <label class="field"><span class="field-label">آستانهٔ «پرتکرار» (درصد)</span><input type="number" name="frequent_threshold" min="0" max="100" value="{{ frequent_threshold }}"></label>
+          </div>
+          <p class="form-hint">این تنظیمات روی دسته‌بندی بعدی اثر می‌گذارد. برای آزمایش، «پیش‌نمایش» را بزنید.</p>
+          <div class="form-actions">
+            <button class="btn" type="submit">ذخیره تنظیمات</button>
+            <button type="button" class="btn btn-secondary" data-open="preview">پیش‌نمایش</button>
+          </div>
+        </form>
+      </section>
+
+      <section data-panel="preview" hidden>
+        <div id="ws-preview-body">
+          {% if preview %}
+            {% include "categories/_preview_panel.html" %}
+          {% else %}
+            <p class="panel-text">پیش‌نمایش بدون ذخیره‌سازی، روی نمونه‌ای از کانال‌ها محاسبه می‌شود.</p>
+            <button type="button" class="btn" data-load-preview>ساخت پیش‌نمایش</button>
+          {% endif %}
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <div class="ws-modal-backdrop" hidden></div>
+
+  <div class="ws-modal" id="ws-modal" hidden role="dialog" aria-modal="true" aria-labelledby="ws-modal-title">
+    <header class="ws-modal-head">
+      <h2 id="ws-modal-title">تأیید</h2>
+      <button type="button" class="icon-btn" data-close-modal aria-label="بستن">×</button>
+    </header>
+    <div class="ws-modal-body" id="ws-modal-body"></div>
+    <footer class="ws-modal-foot" id="ws-modal-foot"></footer>
+  </div>
+
+  <div class="ws-modal" id="ws-add-category-modal" hidden role="dialog" aria-modal="true" aria-labelledby="ws-add-title">
+    <header class="ws-modal-head">
+      <h2 id="ws-add-title">دستهٔ جدید</h2>
+      <button type="button" class="icon-btn" data-close-modal aria-label="بستن">×</button>
+    </header>
+    <form class="ws-modal-body import-form" id="ws-add-category-form">
+      {% csrf_token %}
+      <label class="field"><span class="field-label">نام دسته</span><input type="text" name="name" maxlength="120" required placeholder="مثلاً آموزش خیاطی"></label>
+      <div class="form-row">
+        <label class="field"><span class="field-label">گروه</span><input type="text" name="group" maxlength="120" list="ws-group-list" placeholder="مثلاً گروه آموزشی"><datalist id="ws-group-list">{% for group in groups %}{% if group.name != "بدون گروه" %}<option value="{{ group.name }}">{% endif %}{% endfor %}</datalist></label>
+        <label class="field"><span class="field-label">رنگ</span><input type="color" name="color" value="#2f6fed"></label>
+      </div>
+      <footer class="ws-modal-foot">
+        <button class="btn" type="submit">ساخت دسته</button>
+        <button class="btn btn-secondary" type="button" data-close-modal>انصراف</button>
+      </footer>
+    </form>
+  </div>
+
+  <div class="toast-stack" id="ws-toasts" aria-live="polite"></div>
+
+  {{ workspace_config|json_script:"workspace-config" }}
+{% endblock %}
+
+{% block scripts %}
+  <script src="{% static 'js/workspace.js' %}"></script>
+{% endblock %}

@@ -1,0 +1,38 @@
+<details class="post-card">
+  <summary class="post-summary">
+    <span class="post-head">
+      <span class="badge badge-post-id" dir="ltr">#{{ post.post_id }}</span>
+      {% if post.in_both %}<span class="badge badge-frequent" title="این پست در هر دو بخش آخر و قدیمی‌تر آمده است">در هر دو</span>{% endif %}
+      {% if post.is_forwarded %}<span class="badge badge-pending">فورواردی</span>{% endif %}
+      <span class="post-views" dir="ltr"><span data-format="number" data-raw="{{ post.views }}">{{ post.views }}</span> بازدید</span>
+      {% if post.view_ratio is not None %}
+        <span class="badge badge-ratio" data-format="ratio" data-raw="{{ post.view_ratio }}">نسبت به اعضا: {{ post.view_ratio }}٪</span>
+      {% endif %}
+    </span>
+    {% if post.text %}
+      <span class="post-preview" dir="auto">{{ post.text|truncatechars:180 }}</span>
+    {% else %}
+      <span class="post-preview muted">بدون متن</span>
+    {% endif %}
+    <span class="post-expand-hint">باز کردن متن کامل</span>
+  </summary>
+  <div class="post-body">
+    {% if post.text %}
+      <p class="post-text" dir="auto">{{ post.text|linebreaksbr }}</p>
+    {% else %}
+      <p class="post-text muted">بدون متن</p>
+    {% endif %}
+    {% if post.view_ratio is not None %}
+      <div class="ratio-track" aria-hidden="true">
+        <span class="ratio-fill" style="width: min(100%, {{ post.view_ratio }}%);"></span>
+      </div>
+    {% endif %}
+    <div class="post-foot">
+      {% if post.published_at %}
+        <span dir="ltr">{{ post.published_at|date:"Y-m-d H:i" }}</span>
+      {% else %}
+        <span class="muted">زمان انتشار ثبت نشده است</span>
+      {% endif %}
+    </div>
+  </div>
+</details>

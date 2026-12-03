@@ -1,0 +1,13 @@
+<div class="empty-state">
+  <div class="empty-icon" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 7h18v12H3z"></path>
+      <path d="M3 7l9 6 9-6"></path>
+    </svg>
+  </div>
+  <h3>{{ heading }}</h3>
+  <p>{{ text }}</p>
+  {% if action_url %}
+    <a class="btn" href="{% url action_url %}">{{ action_label }}</a>
+  {% endif %}
+</div>

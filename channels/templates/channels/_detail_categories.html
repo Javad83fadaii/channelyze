@@ -1,0 +1,116 @@
+{% load static %}
+<div class="detail-cat-head">
+  <div class="section-head">
+    <h2 class="panel-title">دسته‌های کانال</h2>
+    <span class="count-chip">{{ categories|length }} دسته فعال</span>
+  </div>
+  <form class="detail-add-form" method="post" action="{% url 'channels:category_add' channel.channel_id %}{% if list_query %}?{{ list_query }}{% endif %}">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ list_query }}">
+    <label class="sr-only" for="add-category-select">افزودن دسته دستی</label>
+    <select id="add-category-select" name="category_id" required>
+      <option value="">افزودن دسته…</option>
+      {% for category in available_categories %}
+        <option value="{{ category.pk }}">{{ category.name }}{% if category.group %} — {{ category.group }}{% endif %}</option>
+      {% endfor %}
+    </select>
+    <button class="btn" type="submit" {% if not available_categories %}disabled{% endif %}>افزودن دستی</button>
+  </form>
+</div>
+
+{% if categories %}
+  <div class="table-wrap detail-cat-wrap">
+    <table class="table detail-cat-table">
+      <thead>
+        <tr>
+          <th scope="col">دسته</th>
+          <th scope="col">امتیاز</th>
+          <th scope="col">سطح</th>
+          <th scope="col">منبع</th>
+          <th scope="col">rank</th>
+          <th scope="col">نوع</th>
+          <th scope="col">کلیدواژه‌های تطبیق‌خورده</th>
+          <th scope="col">عملیات</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for link in categories %}
+          <tr data-link="{{ link.pk }}" {% if link.rank == 1 %}class="is-primary-row"{% endif %}>
+            <td>
+              <span class="cat-badge {% if link.level == 'strong' %}cat-strong{% else %}cat-probable{% endif %}" style="--cat-color: {{ link.category.color }};">
+                {% if link.rank == 1 %}<span class="cat-main" title="دسته اصلی" aria-label="دسته اصلی">★</span>{% endif %}{{ link.category.name }}
+              </span>
+            </td>
+            <td dir="ltr"><span class="num" data-format="number" data-raw="{{ link.score|floatformat:'-2' }}">{{ link.score|floatformat:"-2" }}</span></td>
+            <td>
+              {% if link.level == 'strong' %}
+                <span class="badge badge-done">قوی</span>
+              {% else %}
+                <span class="badge badge-probable">احتمالی</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if link.source_type == 'manual' and not link.matched_keywords %}—{% else %}{{ link.get_source_display }}{% endif %}
+            </td>
+            <td dir="ltr"><span class="num" data-format="number" data-raw="{{ link.rank }}">{{ link.rank }}</span></td>
+            <td>
+              {% if link.source_type == 'manual' %}
+                <span class="badge badge-type-custom">دستی</span>
+              {% else %}
+                <span class="badge">خودکار</span>
+              {% endif %}
+            </td>
+            <td class="detail-matched">
+              {% for phrase in link.matched_keywords %}
+                <span class="kw-chip" title="منبع: {{ link.get_source_display }}">{{ phrase }}</span>
+              {% empty %}
+                <span class="muted">—</span>
+              {% endfor %}
+            </td>
+            <td class="detail-actions">
+              {% if link.rank != 1 %}
+                <button type="button" class="btn btn-secondary btn-small" data-action="primary" data-url="{% url 'channels:category_primary' channel.channel_id link.pk %}{% if list_query %}?{{ list_query }}{% endif %}" aria-label="تعیین {{ link.category.name }} به‌عنوان دسته اصلی">اصلی</button>
+              {% endif %}
+              <button type="button" class="btn btn-danger btn-small" data-action="remove" data-url="{% url 'channels:category_remove' channel.channel_id link.pk %}{% if list_query %}?{{ list_query }}{% endif %}" aria-label="حذف دسته {{ link.category.name }}">حذف</button>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <div class="empty-inline">
+    <span class="empty-dot" aria-hidden="true"></span>
+    <span class="muted">این کانال هنوز دسته‌ای ندارد.</span>
+  </div>
+{% endif %}
+
+<section class="detail-excluded" aria-label="دسته‌های حذف‌شده دستی">
+  <div class="section-head">
+    <h3 class="sub-title">دسته‌های حذف‌شده دستی ({{ excluded_categories|length }})</h3>
+    <span class="form-hint">این دسته‌ها در دسته‌بندی خودکار برنمی‌گردند.</span>
+  </div>
+  {% if excluded_categories %}
+    <div class="table-wrap detail-cat-wrap">
+      <table class="table detail-cat-table">
+        <thead>
+          <tr><th scope="col">دسته</th><th scope="col">امتیاز</th><th scope="col">نوع</th><th scope="col">عملیات</th></tr>
+        </thead>
+        <tbody>
+          {% for link in excluded_categories %}
+            <tr>
+              <td><span class="cat-badge cat-excluded" style="--cat-color: {{ link.category.color }};">{{ link.category.name }}</span></td>
+              <td dir="ltr"><span class="num" data-format="number" data-raw="{{ link.score|floatformat:'-2' }}">{{ link.score|floatformat:"-2" }}</span></td>
+              <td><span class="badge">حذف‌شده</span></td>
+              <td>
+                <button type="button" class="btn btn-secondary btn-small" data-action="restore" data-url="{% url 'channels:category_restore' channel.channel_id link.pk %}{% if list_query %}?{{ list_query }}{% endif %}" aria-label="بازگردانی دسته {{ link.category.name }}">بازگردانی</button>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="form-hint">دسته‌ای دستی حذف نشده است.</p>
+  {% endif %}
+</section>

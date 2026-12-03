@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+
+{% block content %}
+  {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+
+  {% if active_job %}
+    <div class="alert alert-info">
+      یک ایمپورت در حال اجراست:
+      <a href="{% url 'importer:job' active_job.pk %}">{{ active_job.file_name }}</a>
+      ({{ active_job.progress }}٪) — تا پایان آن ایمپورت جدید شروع نمی‌شود.
+    </div>
+  {% endif %}
+
+  <section class="panel">
+    <h2 class="panel-title">۱) انتخاب فایل و حالت</h2>
+    <p class="panel-text">
+      فایل‌های بزرگ را داخل پوشه <code>data_input</code> بگذارید و از لیست زیر انتخاب کنید.
+      آپلود فقط برای فایل‌های کوچک (حداکثر {{ max_upload_mb }} مگابایت) است؛ فایل چند صد مگابایتی را
+      مستقیم در همان پوشه کپی کنید تا حافظه و مرورگر درگیر نشوند.
+    </p>
+
+    <form method="post" action="{% url 'importer:preview' %}" enctype="multipart/form-data" class="import-form">
+      {% csrf_token %}
+      <div class="form-row">
+        <label class="field">
+          <span class="field-label">فایل CSV داخل data_input</span>
+          <select name="file_name">
+            <option value="">— انتخاب کنید —</option>
+            {% for file in files %}
+              <option value="{{ file.name }}">{{ file.name }} ({{ file.size_mb }} مگابایت)</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">یا آپلود فایل کوچک</span>
+          <input type="file" name="upload_file" accept=".csv,text/csv">
+        </label>
+      </div>
+
+      <div class="field">
+        <span class="field-label">حالت ایمپورت</span>
+        <div class="choice-list">
+          {% for value, label in modes %}
+            <label class="choice">
+              <input type="radio" name="mode" value="{{ value }}" {% if value == 'upsert' %}checked{% endif %}>
+              <span>
+                <strong>{{ label }}</strong>
+                {% if value == 'replace' %}
+                  <small>
+                    همه کانال‌ها و پست‌ها حذف و از فایل بازسازی می‌شوند. قبل از حذف، یک کپی از دیتابیس
+                    و از دسته‌بندی‌های دستی در پوشه <code>backups</code> ذخیره می‌شود.
+                  </small>
+                {% endif %}
+              </span>
+            </label>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <button class="btn" type="submit">پیش‌نمایش</button>
+        <span class="form-hint">پیش‌نمایش فقط فایل را می‌خواند و چیزی در دیتابیس نمی‌نویسد؛ بعد از دیدن نتیجه، اجرا را تأیید می‌کنید.</span>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2 class="panel-title">کارهای اخیر</h2>
+    {% if jobs %}
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>فایل</th>
+              <th>نوع</th>
+              <th>حالت</th>
+              <th>وضعیت</th>
+              <th>پیشرفت</th>
+              <th>جدید / آپدیت / ردشده</th>
+              <th>زمان</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in jobs %}
+              <tr>
+                <td><a href="{% url 'importer:job' item.pk %}">{{ item.file_name }}</a></td>
+                <td>{% if item.is_preview %}پیش‌نمایش{% else %}ایمپورت{% endif %}</td>
+                <td>{{ item.get_mode_display }}</td>
+                <td><span class="badge badge-{{ item.status }}">{{ item.get_status_display }}</span></td>
+                <td>{{ item.progress }}٪</td>
+                <td dir="ltr" class="nowrap">{{ item.created }} / {{ item.updated }} / {{ item.rejected }}</td>
+                <td dir="ltr" class="nowrap">{{ item.created_at|date:"Y-m-d H:i" }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="panel-text">هنوز هیچ ایمپورتی اجرا نشده است.</p>
+    {% endif %}
+  </section>
+{% endblock %}

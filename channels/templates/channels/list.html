@@ -1,0 +1,265 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block content %}
+  {% include "categories/_stale_banner.html" %}
+  <div class="channels-layout">
+    <aside class="panel filter-panel">
+      <h2 class="panel-title">فیلترها</h2>
+      <form id="channel-filters" class="filter-form" method="get" action="{% url 'channels:list' %}">
+        <section class="filter-group">
+          <h3 class="sub-title">جستجو</h3>
+          <label class="field">
+            <span class="field-label">عبارت</span>
+            <input type="search" name="q" value="{{ filters.query }}" placeholder="نام، بیو یا متن پست">
+          </label>
+          <div class="check-row">
+            <label><input type="checkbox" name="scope" value="name" {% if 'name' in filters.search_scopes or not filters.query %}checked{% endif %}> نام کانال</label>
+            <label><input type="checkbox" name="scope" value="bio" {% if 'bio' in filters.search_scopes or not filters.query %}checked{% endif %}> بیو</label>
+            <label><input type="checkbox" name="scope" value="posts" {% if 'posts' in filters.search_scopes or not filters.query %}checked{% endif %}> پست‌ها</label>
+          </div>
+          <label class="field">
+            <span class="field-label">حالت جستجو</span>
+            <select name="mode">
+              <option value="all" {% if filters.search_mode == 'all' %}selected{% endif %}>همه کلمات</option>
+              <option value="any" {% if filters.search_mode == 'any' %}selected{% endif %}>یکی از کلمات</option>
+              <option value="phrase" {% if filters.search_mode == 'phrase' %}selected{% endif %}>عبارت دقیق</option>
+            </select>
+          </label>
+        </section>
+
+        <section class="filter-group">
+          <h3 class="sub-title">درصد بازدید</h3>
+          <div class="form-row">
+            <label class="field"><span class="field-label">حداقل</span><input type="number" step="any" name="vmin" value="{{ filters.view_min|default_if_none:'' }}"></label>
+            <label class="field"><span class="field-label">حداکثر</span><input type="number" step="any" name="vmax" value="{{ filters.view_max|default_if_none:'' }}"></label>
+          </div>
+          <label class="field">
+            <span class="field-label">کانال‌های بدون درصد بازدید</span>
+            <select name="vnull">
+              <option value="auto" {% if filters.view_null == 'auto' %}selected{% endif %}>خودکار (حذف وقتی بازه دارد)</option>
+              <option value="exclude" {% if filters.view_null == 'exclude' %}selected{% endif %}>حذف شوند</option>
+              <option value="include" {% if filters.view_null == 'include' %}selected{% endif %}>شامل باشند</option>
+              <option value="only" {% if filters.view_null == 'only' %}selected{% endif %}>فقط همین‌ها</option>
+            </select>
+          </label>
+        </section>
+
+        <section class="filter-group">
+          <h3 class="sub-title">اعضا و وضعیت</h3>
+          <div class="form-row">
+            <label class="field"><span class="field-label">حداقل اعضا</span><input type="number" name="mmin" value="{{ filters.members_min|default_if_none:'' }}"></label>
+            <label class="field"><span class="field-label">حداکثر اعضا</span><input type="number" name="mmax" value="{{ filters.members_max|default_if_none:'' }}"></label>
+          </div>
+          <label class="field">
+            <span class="field-label">وضعیت (چندانتخابی)</span>
+            <select name="status" multiple size="4">
+              {% for value, label in status_choices %}
+                <option value="{{ value }}" {% if value in filters.statuses %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+        </section>
+
+        <section class="filter-group">
+          <h3 class="sub-title">دسته‌ها</h3>
+          <label class="field">
+            <span class="field-label">دسته‌ها (چندانتخابی)</span>
+            <select name="cats" multiple size="7">
+              {% for category in categories %}
+                <option value="{{ category.pk }}" {% if category.pk in filters.categories %}selected{% endif %}>{{ category.name }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-label">منطق دسته‌ها</span>
+            <select name="cat_logic">
+              <option value="and" {% if filters.category_logic == 'and' %}selected{% endif %}>همه (AND)</option>
+              <option value="or" {% if filters.category_logic == 'or' %}selected{% endif %}>یکی از آن‌ها (OR)</option>
+              <option value="exclude" {% if filters.category_logic == 'exclude' %}selected{% endif %}>به‌جز این‌ها</option>
+            </select>
+          </label>
+          <div class="check-row">
+            <label><input type="checkbox" name="cat_main" value="1" {% if filters.main_only %}checked{% endif %}> فقط دسته اصلی (rank=1)</label>
+          </div>
+          <label class="field">
+            <span class="field-label">سطح</span>
+            <select name="level">
+              <option value="both" {% if filters.level == 'both' %}selected{% endif %}>هر دو</option>
+              <option value="strong" {% if filters.level == 'strong' %}selected{% endif %}>قوی</option>
+              <option value="probable" {% if filters.level == 'probable' %}selected{% endif %}>محتمل</option>
+            </select>
+          </label>
+          <div class="form-row">
+            <label class="field"><span class="field-label">حداقل تعداد دسته</span><input type="number" name="cat_min" value="{{ filters.category_min|default_if_none:'' }}"></label>
+            <label class="field"><span class="field-label">حداکثر تعداد دسته</span><input type="number" name="cat_max" value="{{ filters.category_max|default_if_none:'' }}"></label>
+          </div>
+          <div class="check-row">
+            <label><input type="checkbox" name="uncategorized" value="1" {% if filters.uncategorized %}checked{% endif %}> فقط بدون دسته</label>
+          </div>
+          <label class="field">
+            <span class="field-label">فروشنده (is_shop)</span>
+            <select name="shop">
+              <option value="all" {% if filters.shop == 'all' %}selected{% endif %}>همه</option>
+              <option value="yes" {% if filters.shop == 'yes' %}selected{% endif %}>بله</option>
+              <option value="no" {% if filters.shop == 'no' %}selected{% endif %}>خیر</option>
+            </select>
+          </label>
+        </section>
+
+        <section class="filter-group">
+          <h3 class="sub-title">مرتب‌سازی و صفحه</h3>
+          <div class="form-row">
+            <label class="field">
+              <span class="field-label">مرتب‌سازی</span>
+              <select name="sort">
+                <option value="members" {% if filters.sort == 'members' %}selected{% endif %}>تعداد اعضا</option>
+                <option value="view_percent" {% if filters.sort == 'view_percent' %}selected{% endif %}>درصد بازدید</option>
+                <option value="name" {% if filters.sort == 'name' %}selected{% endif %}>نام</option>
+                <option value="channel_id" {% if filters.sort == 'channel_id' %}selected{% endif %}>شناسه</option>
+                <option value="status" {% if filters.sort == 'status' %}selected{% endif %}>وضعیت</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field-label">جهت</span>
+              <select name="dir">
+                <option value="desc" {% if filters.direction == 'desc' %}selected{% endif %}>نزولی</option>
+                <option value="asc" {% if filters.direction == 'asc' %}selected{% endif %}>صعودی</option>
+              </select>
+            </label>
+          </div>
+          <label class="field">
+            <span class="field-label">تعداد در صفحه</span>
+            <select name="per_page">
+              {% for size in per_page_choices %}
+                <option value="{{ size }}" {% if filters.per_page == size %}selected{% endif %}>{{ size }}</option>
+              {% endfor %}
+            </select>
+          </label>
+        </section>
+
+        <div class="form-actions">
+          <button class="btn" type="submit">اعمال فیلتر</button>
+          <button class="btn btn-secondary" type="button" id="reset-filters">پاک کردن</button>
+        </div>
+      </form>
+    </aside>
+
+    <section class="panel results-panel" id="results-panel" aria-live="polite">
+      <div id="active-filters" class="active-filters" aria-label="فیلترهای فعال"></div>
+      <div class="results-toolbar">
+        <div class="result-summary">
+          <strong id="result-count" data-raw="{{ result.total }}" aria-live="polite">{{ result.total }}</strong>
+          <span>کانال</span>
+          <span class="form-hint" id="result-time" data-elapsed="{{ result.elapsed_ms }}">زمان پاسخ: {{ result.elapsed_ms|floatformat:1 }} میلی‌ثانیه</span>
+        </div>
+        <div class="toolbar-actions">
+          <details class="column-menu">
+            <summary class="btn btn-secondary">ستون‌ها</summary>
+            <div class="column-menu-body">
+              <label><input type="checkbox" data-column="channel_id" checked> شناسه کانال</label>
+              <label><input type="checkbox" data-column="name" checked> نام</label>
+              <label><input type="checkbox" data-column="members" checked> تعداد اعضا</label>
+              <label><input type="checkbox" data-column="view_percent" checked> درصد بازدید</label>
+              <label><input type="checkbox" data-column="status" checked> وضعیت</label>
+              <label><input type="checkbox" data-column="categories" checked> دسته‌ها</label>
+              <label><input type="checkbox" data-column="is_shop" checked> is_shop</label>
+              <label><input type="checkbox" data-column="bio" checked> بیو کوتاه</label>
+            </div>
+          </details>
+          <a class="btn" id="export-excel" href="{% url 'channels:export' 'xlsx' %}?{{ request.GET.urlencode }}">خروجی Excel</a>
+          <a class="btn btn-secondary" id="export-csv" href="{% url 'channels:export' 'csv' %}?{{ request.GET.urlencode }}">خروجی CSV</a>
+        </div>
+      </div>
+
+      <div id="result-warning" class="alert alert-warning" {% if not result.warnings %}hidden{% endif %}>
+        {% for warning in result.warnings %}{{ warning }}{% endfor %}
+      </div>
+
+      <div id="export-status" class="export-status" hidden role="status" aria-live="polite">
+        <span class="spinner" aria-hidden="true"></span>
+        <span id="export-message">در حال ساخت فایل…</span>
+        <progress id="export-progress" max="100" value="0"></progress>
+        <a id="export-download" class="btn btn-compact" href="#" hidden download>دانلود فایل</a>
+      </div>
+
+      <div class="table-wrap table-scroll">
+        <table class="table channels-table" id="channels-table">
+          <thead>
+            <tr>
+              <th scope="col" data-col="channel_id">شناسه کانال <button type="button" class="sort-btn" data-sort="channel_id" aria-label="مرتب‌سازی بر اساس شناسه کانال" title="مرتب‌سازی">↕</button></th>
+              <th scope="col" data-col="name">نام <button type="button" class="sort-btn" data-sort="name" aria-label="مرتب‌سازی بر اساس نام" title="مرتب‌سازی">↕</button></th>
+              <th scope="col" data-col="members">تعداد اعضا <button type="button" class="sort-btn" data-sort="members" aria-label="مرتب‌سازی بر اساس تعداد اعضا" title="مرتب‌سازی">↕</button></th>
+              <th scope="col" data-col="view_percent">درصد بازدید <button type="button" class="sort-btn" data-sort="view_percent" aria-label="مرتب‌سازی بر اساس درصد بازدید" title="مرتب‌سازی">↕</button></th>
+              <th scope="col" data-col="status">وضعیت</th>
+              <th scope="col" data-col="categories">دسته‌ها</th>
+              <th scope="col" data-col="is_shop">is_shop</th>
+              <th scope="col" data-col="bio">بیو کوتاه</th>
+            </tr>
+          </thead>
+          <tbody id="channel-rows">
+            {% for row in result.rows %}
+              {% include "channels/_row.html" with row=row %}
+            {% empty %}
+              <tr class="empty-row">
+                <td colspan="8">
+                  <div class="empty-state table-empty">
+                    <span class="empty-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.2-3.2"></path></svg>
+                    </span>
+                    <h3>کانالی با این فیلترها پیدا نشد</h3>
+                    <p>عبارت جستجو یا فیلترها را تغییر دهید تا نتیجه‌ای ببینید.</p>
+                    <button type="button" class="btn btn-secondary" data-clear-all>پاک کردن فیلترها</button>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div id="pagination" class="pagination" data-page="{{ result.page }}" data-pages="{{ result.pages }}" aria-label="صفحه‌بندی">
+        {% if result.page > 1 %}
+          <button type="button" class="btn btn-secondary page-btn" data-page="1" aria-label="اولین صفحه">«</button>
+          <button type="button" class="btn btn-secondary page-btn" data-page="{{ result.page|add:'-1' }}">قبلی</button>
+        {% endif %}
+        <span class="page-status">صفحه {{ result.page }} از {{ result.pages }}</span>
+        {% if result.page < result.pages %}
+          <button type="button" class="btn btn-secondary page-btn" data-page="{{ result.page|add:'1' }}">بعدی</button>
+          <button type="button" class="btn btn-secondary page-btn" data-page="{{ result.pages }}" aria-label="آخرین صفحه">»</button>
+        {% endif %}
+      </div>
+      <p class="form-hint" id="result-foot" data-elapsed="{{ result.elapsed_ms }}">زمان پاسخ کوئری: {{ result.elapsed_ms|floatformat:1 }} میلی‌ثانیه</p>
+    </section>
+  </div>
+
+  <section class="panel saved-panel">
+    <h2 class="panel-title">فیلترهای ذخیره‌شده</h2>
+    <form id="save-filter-form" class="filter-form form-row" method="post" action="{% url 'channels:save_filter' %}">
+      {% csrf_token %}
+      <input type="hidden" name="query" id="save-filter-query" value="{{ request.GET.urlencode }}">
+      <label class="field"><span class="field-label">نام فیلتر</span><input type="text" name="name" maxlength="120" placeholder="مثلاً فروشنده‌های بزرگ"></label>
+      <div class="form-actions"><button class="btn" type="submit">ذخیره فیلتر فعلی</button></div>
+    </form>
+    <div class="saved-filter-list">
+      {% for saved in saved_filters %}
+        <div class="saved-filter-item">
+          <button type="button" class="btn btn-secondary saved-filter-load" data-query="{{ saved.query|escape }}">{{ saved.name }}</button>
+          <form method="post" action="{% url 'channels:delete_filter' saved.id %}">
+            {% csrf_token %}
+            <button class="btn btn-danger" type="submit">حذف</button>
+          </form>
+        </div>
+      {% empty %}
+        <p class="form-hint">هنوز فیلتری ذخیره نشده است.</p>
+      {% endfor %}
+    </div>
+  </section>
+
+  {{ channel_config|json_script:"channel-config" }}
+  {{ saved_filters|json_script:"saved-filters-data" }}
+{% endblock %}
+
+{% block scripts %}
+  <script src="{% static 'js/channels.js' %}" defer></script>
+{% endblock %}

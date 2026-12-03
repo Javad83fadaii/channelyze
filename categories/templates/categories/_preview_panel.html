@@ -1,0 +1,83 @@
+{% if preview %}
+  <div class="alert alert-info">این پیش‌نمایش فقط در حافظه محاسبه می‌شود و هیچ رکوردی در دیتابیس نمی‌نویسد.</div>
+
+  <form method="post" action="{% url 'categories:preview' %}" class="import-form preview-form">
+    {% csrf_token %}
+    <input type="hidden" name="partial" value="1">
+    <div class="form-row">
+      <label class="field"><span class="field-label">تعداد کانال نمونه</span>
+        <input type="number" name="sample_size" min="0" value="{{ sample_size }}">
+      </label>
+      <label class="field"><span class="field-label">{{ settings_form.min_score.label }}</span>{{ settings_form.min_score }}</label>
+      <label class="field"><span class="field-label">{{ settings_form.strong_score.label }}</span>{{ settings_form.strong_score }}</label>
+      <label class="field"><span class="field-label">{{ settings_form.max_categories.label }}</span>{{ settings_form.max_categories }}</label>
+    </div>
+    <p class="form-hint">تعداد نمونه ۰ یعنی همه کانال‌ها. تنظیمات کامل در دکمهٔ «تنظیمات» است.</p>
+    <div class="form-actions">
+      <button class="btn" type="submit">پیش‌نمایش دوباره</button>
+      {% if unsaved %}<span class="badge badge-warning">با مقادیر ذخیره‌نشده</span>{% endif %}
+    </div>
+  </form>
+
+  <div class="stat-grid preview-stats">
+    <div class="stat-card"><span class="stat-label">نمونه</span><strong class="stat-value">{{ preview.sample_size }}</strong></div>
+    <div class="stat-card"><span class="stat-label">دسته‌بندی‌شده</span><strong class="stat-value">{{ preview.categorized }}</strong></div>
+    <div class="stat-card"><span class="stat-label">بدون دسته</span><strong class="stat-value">{{ preview.uncategorized }} ({{ preview.uncategorized_percent }}٪)</strong></div>
+    <div class="stat-card"><span class="stat-label">قوی / محتمل</span><strong class="stat-value">{{ preview.strong_links }} / {{ preview.probable_links }}</strong></div>
+  </div>
+
+  <h3 class="sub-title">هیستوگرام تعداد دسته‌ها</h3>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>تعداد دسته</th><th>تعداد کانال</th></tr></thead>
+      <tbody>
+        {% for item in preview.histogram %}
+          <tr><td>{{ item.label }}</td><td>{{ item.count }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <h3 class="sub-title">تعداد کانال در هر دسته</h3>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>دسته</th><th>تعداد</th></tr></thead>
+      <tbody>
+        {% for item in preview.per_category %}
+          <tr><td>{{ item.name }}</td><td>{{ item.count }}</td></tr>
+        {% empty %}
+          <tr><td colspan="2">هیچ دسته‌ای در نمونه پیدا نشد.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <details class="preview-details">
+    <summary>۲۰ کانال تصادفی</summary>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>کانال</th><th>نام</th><th>دسته‌ها</th></tr></thead>
+        <tbody>
+          {% for channel in preview.random_channels %}
+            <tr>
+              <td dir="ltr">{{ channel.channel_id }}</td>
+              <td>{{ channel.name }}{% if channel.is_shop %} <span class="badge badge-done">فروشنده</span>{% endif %}</td>
+              <td>
+                {% for category in channel.categories %}
+                  <div><strong>{{ category.name }}</strong> — {{ category.score|floatformat:"-2" }}{% if category.level == "strong" %} <span class="badge badge-done">قوی</span>{% endif %}</div>
+                {% empty %}(بدون دسته){% endfor %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="3">کانالی برای پیش‌نمایش نیست.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+{% else %}
+  <form method="get" action="{% url 'categories:preview' %}" class="form-actions">
+    <input type="hidden" name="panel" value="preview">
+    <button class="btn" type="submit">ساخت پیش‌نمایش</button>
+  </form>
+{% endif %}

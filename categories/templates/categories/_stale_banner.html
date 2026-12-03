@@ -1,0 +1,12 @@
+{% if keywords_dirty %}
+  <div class="alert alert-warning stale-banner">
+    <div class="stale-banner-text">
+      <strong>کلیدواژه‌ها بعد از آخرین دسته‌بندی تغییر کرده‌اند.</strong>
+      <span>برای اعمال تغییرات، دسته‌بندی را دوباره اجرا کنید.</span>
+    </div>
+    <form method="post" action="{% url 'categories:categorize_start' %}" class="stale-banner-actions">
+      {% csrf_token %}
+      <button class="btn" type="submit">دسته‌بندی مجدد</button>
+    </form>
+  </div>
+{% endif %}

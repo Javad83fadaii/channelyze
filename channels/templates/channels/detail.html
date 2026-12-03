@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block content %}
+  <div id="detail-flash" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <section class="panel detail-hero">
+    <div class="detail-title-row">
+      <div class="detail-heading">
+        <span class="eyebrow">جزئیات کانال</span>
+        <h2 class="panel-title detail-name">{{ channel.name|default:channel.channel_id }}</h2>
+        <div class="detail-id-row">
+          <code id="channel-id" dir="ltr">{{ channel.channel_id }}</code>
+          <button type="button" class="btn btn-secondary btn-small" id="copy-channel-id" aria-label="کپی شناسه کانال">کپی</button>
+          <span id="detail-shop" class="badge {% if channel.is_shop %}badge-shop{% else %}badge-noshop{% endif %}">
+            {% if channel.is_shop %}فروشنده{% else %}غیرفروشنده{% endif %}
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <div class="detail-stat-bar" aria-label="آمار کانال">
+      <span class="detail-stat">
+        <span class="detail-stat-label">اعضا</span>
+        <span class="detail-stat-value num" dir="ltr" {% if channel.members is not None %}data-format="number" data-raw="{{ channel.members }}"{% endif %}>
+          {% if channel.members is not None %}{{ channel.members }}{% else %}—{% endif %}
+        </span>
+      </span>
+      <span class="detail-stat">
+        <span class="detail-stat-label">درصد بازدید</span>
+        {% if channel.view_percent is not None %}
+          <span class="detail-stat-value num" dir="ltr" data-format="percent" data-raw="{{ channel.view_percent|floatformat:'-2' }}">{{ channel.view_percent|floatformat:"-2" }}٪</span>
+        {% else %}
+          <span class="detail-stat-value"><span class="view-null">{{ view_reason }}</span></span>
+        {% endif %}
+      </span>
+      <span class="detail-stat">
+        <span class="detail-stat-label">میانگین بازدید ۳ پست قدیمی</span>
+        <span class="detail-stat-value num" dir="ltr" {% if channel.avg_views_old is not None %}data-format="number" data-raw="{{ channel.avg_views_old|floatformat:'-2' }}"{% endif %}>
+          {% if channel.avg_views_old is not None %}{{ channel.avg_views_old|floatformat:"-2" }}{% else %}—{% endif %}
+        </span>
+      </span>
+      <span class="detail-stat">
+        <span class="detail-stat-label">وضعیت</span>
+        <span class="detail-stat-value">
+          {% if channel.status == 'complete' %}
+            <span class="status-badge status-complete"><span class="status-dot" aria-hidden="true"></span>{{ channel.get_status_display }}</span>
+          {% elif channel.status == 'low_activity' %}
+            <span class="status-badge status-low"><span class="status-dot" aria-hidden="true"></span>{{ channel.get_status_display }}</span>
+          {% elif channel.status == 'no_data' %}
+            <span class="status-badge status-none"><span class="status-dot" aria-hidden="true"></span>{{ channel.get_status_display }}</span>
+          {% elif channel.status == 'not_found' %}
+            <span class="status-badge status-missing"><span class="status-dot" aria-hidden="true"></span>{{ channel.get_status_display }}</span>
+          {% else %}
+            <span class="muted">—</span>
+          {% endif %}
+        </span>
+      </span>
+    </div>
+
+    <div class="detail-meta-grid detail-meta-secondary">
+      <div class="detail-meta">
+        <span class="meta-label">زمان استخراج</span>
+        <span class="meta-value" dir="ltr">
+          {% if channel.extracted_at %}{{ channel.extracted_at|date:"Y-m-d H:i" }}{% else %}—{% endif %}
+        </span>
+      </div>
+      <div class="detail-meta">
+        <span class="meta-label">نوع نتیجه</span>
+        <span class="meta-value">{{ channel.result_type|default:"—" }}</span>
+      </div>
+      {% if channel.note %}
+        <div class="detail-meta detail-meta-wide">
+          <span class="meta-label">توضیحات</span>
+          <span class="meta-value">{{ channel.note }}</span>
+        </div>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="panel bio-panel">
+    {% if channel.bio %}
+      <details class="bio-box" {% if channel.bio|length <= 280 %}open{% endif %}>
+        <summary class="bio-summary">
+          <span class="panel-title">بیوی خام</span>
+          <span class="bio-toggle-hint">نمایش / بستن</span>
+        </summary>
+        <div class="detail-bio" dir="auto">{{ channel.bio|linebreaksbr }}</div>
+      </details>
+    {% else %}
+      <h2 class="panel-title">بیوی خام</h2>
+      <p class="form-hint">بیویی ثبت نشده است.</p>
+    {% endif %}
+  </section>
+
+  <nav class="panel detail-nav" aria-label="ناوبری بین کانال‌ها">
+    {% if previous_channel %}
+      <a class="btn btn-secondary" href="{% url 'channels:detail' previous_channel.channel_id %}{% if list_query %}?{{ list_query }}{% endif %}" title="{{ previous_channel.name }}" aria-label="کانال قبلی{% if previous_channel.name %}: {{ previous_channel.name }}{% endif %}">
+        <span aria-hidden="true">→</span> قبلی{% if previous_channel.name %}: {{ previous_channel.name }}{% endif %}
+      </a>
+    {% else %}
+      <span class="btn btn-secondary is-disabled" aria-disabled="true"><span aria-hidden="true">→</span> قبلی</span>
+    {% endif %}
+    <a class="btn" href="{{ back_url }}">بازگشت به لیست</a>
+    {% if next_channel %}
+      <a class="btn btn-secondary" href="{% url 'channels:detail' next_channel.channel_id %}{% if list_query %}?{{ list_query }}{% endif %}" title="{{ next_channel.name }}" aria-label="کانال بعدی{% if next_channel.name %}: {{ next_channel.name }}{% endif %}">
+        بعدی{% if next_channel.name %}: {{ next_channel.name }}{% endif %} <span aria-hidden="true">←</span>
+      </a>
+    {% else %}
+      <span class="btn btn-secondary is-disabled" aria-disabled="true">بعدی <span aria-hidden="true">←</span></span>
+    {% endif %}
+  </nav>
+
+  <div class="detail-posts">
+    <section class="panel posts-panel">
+      <div class="section-head">
+        <h2 class="panel-title">پست‌های آخر</h2>
+        <span class="count-chip">{{ latest_posts|length }} پست</span>
+      </div>
+      {% for post in latest_posts %}
+        {% include "channels/_post_card.html" with post=post %}
+      {% empty %}
+        <div class="empty-inline">
+          <span class="muted">پست تازه‌ای ثبت نشده است.</span>
+        </div>
+      {% endfor %}
+    </section>
+    <section class="panel posts-panel">
+      <div class="section-head">
+        <h2 class="panel-title">پست‌های قدیمی‌تر (قبل ۲۴ ساعت)</h2>
+        <span class="count-chip">{{ older_posts|length }} پست</span>
+      </div>
+      {% for post in older_posts %}
+        {% include "channels/_post_card.html" with post=post %}
+      {% empty %}
+        <div class="empty-inline">
+          <span class="muted">پست قدیمی‌تری ثبت نشده است.</span>
+        </div>
+      {% endfor %}
+    </section>
+  </div>
+
+  <section class="panel" id="detail-categories">
+    {% include "channels/_detail_categories.html" %}
+  </section>
+
+  {{ detail_config|json_script:"detail-config" }}
+{% endblock %}
+
+{% block scripts %}
+  <script src="{% static 'js/channel_detail.js' %}" defer></script>
+{% endblock %}

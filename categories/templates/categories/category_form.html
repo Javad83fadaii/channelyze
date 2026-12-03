@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <section class="panel">
+    <form method="post" class="import-form">
+      {% csrf_token %}
+      <div class="form-row">
+        <label class="field"><span class="field-label">{{ form.name.label }}</span>{{ form.name }}{{ form.name.errors }}</label>
+        <label class="field"><span class="field-label">{{ form.color.label }}</span>{{ form.color }}{{ form.color.errors }}</label>
+        <label class="field"><span class="field-label">تجاری (برای is_shop)</span>{{ form.is_commercial }}{{ form.is_commercial.errors }}</label>
+        <label class="field"><span class="field-label">{{ form.is_active.label }}</span>{{ form.is_active }}</label>
+      </div>
+      <div class="form-actions">
+        <button class="btn" type="submit">ذخیره</button>
+        <a class="btn btn-secondary" href="{% url 'categories:list' %}">بازگشت</a>
+      </div>
+    </form>
+  </section>
+{% endblock %}

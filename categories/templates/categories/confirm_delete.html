@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <section class="panel">
+    <div class="alert alert-warning">
+      دسته <strong>{{ object.name }}</strong> با <strong>{{ keyword_count }}</strong> کلیدواژه و
+      <strong>{{ channel_count }}</strong> کانال دسته‌بندی‌شده حذف می‌شود. این کار قابل بازگشت نیست.
+    </div>
+    <form method="post" class="form-actions">
+      {% csrf_token %}
+      <button class="btn btn-danger" type="submit">بله، حذف کن</button>
+      <a class="btn btn-secondary" href="{% url 'categories:list' %}">انصراف</a>
+    </form>
+  </section>
+{% endblock %}

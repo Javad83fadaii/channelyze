@@ -1,0 +1,206 @@
+{% extends "base.html" %}
+
+{% block content %}
+  {% if job.status == 'failed' %}
+    <div class="alert alert-error">
+      اجرا با خطا متوقف شد: <strong>{{ job.error }}</strong>
+    </div>
+  {% endif %}
+
+  <section class="panel">
+    <div class="job-head">
+      <div>
+        <h2 class="panel-title">{{ job.file_name }}</h2>
+        <p class="panel-text">
+          {{ job.get_mode_display }}
+          {% if job.is_preview %}<span class="badge">پیش‌نمایش</span>{% endif %}
+        </p>
+      </div>
+      <span class="badge badge-{{ job.status }}" data-status-label>{{ job.get_status_display }}</span>
+    </div>
+
+    <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ job.progress }}">
+      <div class="progress-bar" data-progress-bar style="width: {{ job.progress }}%"></div>
+    </div>
+    <p class="form-hint"><span data-progress-label>{{ job.progress }}</span>٪</p>
+
+    <div class="stat-grid">
+      <div class="stat-card">
+        <span class="stat-label">کل ردیف‌ها</span>
+        <strong class="stat-value" data-counter="total_rows">{{ job.total_rows }}</strong>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">کانال جدید</span>
+        <strong class="stat-value" data-counter="created">{{ job.created }}</strong>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">کانال آپدیت‌شده</span>
+        <strong class="stat-value" data-counter="updated">{{ job.updated }}</strong>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">قدیمی‌تر (ردشده)</span>
+        <strong class="stat-value" data-counter="skipped_older">{{ job.skipped_older }}</strong>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">ردیف خراب</span>
+        <strong class="stat-value" data-counter="rejected">{{ job.rejected }}</strong>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">پست نوشته‌شده</span>
+        <strong class="stat-value" data-counter="posts_created">{{ job.posts_created }}</strong>
+      </div>
+    </div>
+
+    {% if job.status == 'done' and summary.elapsed %}
+      <p class="form-hint">زمان اجرا: {{ summary.elapsed }} ثانیه</p>
+    {% endif %}
+  </section>
+
+  {% if job.is_preview and job.status == 'done' %}
+    <section class="panel">
+      <h2 class="panel-title">۲) نتیجه پیش‌نمایش</h2>
+      <p class="panel-text">
+        با این فایل <strong>{{ job.created }}</strong> کانال جدید ساخته می‌شود،
+        <strong>{{ job.updated }}</strong> کانال آپدیت می‌شود،
+        <strong>{{ job.skipped_older }}</strong> ردیف به‌خاطر قدیمی‌بودن رد می‌شود و
+        <strong>{{ job.rejected }}</strong> ردیف خراب است.
+        {% if summary.unknown_status %}
+          وضعیت <strong>{{ summary.unknown_status }}</strong> ردیف ناشناخته بود و «بدون داده» ثبت می‌شود.
+        {% endif %}
+        {% if summary.manual_total %}
+          <br>دسته‌بندی دستی موجود: <strong>{{ summary.manual_total }}</strong> مورد؛ در حالت «حذف همه» پس از ایمپورت برگردانده می‌شوند.
+        {% endif %}
+      </p>
+
+      {% if samples %}
+        <h3 class="sub-title">۱۰ ردیف نمونه</h3>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr><th>سطر</th><th>شناسه</th><th>نام</th><th>وضعیت</th><th>اعضا</th><th>درصد بازدید</th><th>پست‌ها</th></tr>
+            </thead>
+            <tbody>
+              {% for sample in samples %}
+                <tr>
+                  <td>{{ sample.row }}</td>
+                  <td dir="ltr">{{ sample.channel_id }}</td>
+                  <td>{{ sample.name|default:"—" }}</td>
+                  <td>{{ sample.status_label|default:sample.status }}</td>
+                  <td>{{ sample.members|default_if_none:"—" }}</td>
+                  <td>{% if sample.view_percent is not None %}{{ sample.view_percent|floatformat:2 }}{% else %}—{% endif %}</td>
+                  <td>{{ sample.posts }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% endif %}
+
+      {% if rejected_samples %}
+        <h3 class="sub-title">نمونه ردیف‌های ردشده ({{ job.rejected }} مورد)</h3>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>سطر</th><th>شناسه</th><th>دلیل</th></tr></thead>
+            <tbody>
+              {% for item in rejected_samples %}
+                <tr>
+                  <td>{{ item.row }}</td>
+                  <td dir="ltr">{{ item.channel_id|default:"—" }}</td>
+                  <td>{{ item.reason }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% endif %}
+
+      <form method="post" action="{% url 'importer:start' %}" class="confirm-form">
+        {% csrf_token %}
+        <input type="hidden" name="file_name" value="{{ job.file_name }}">
+        <input type="hidden" name="mode" value="{{ job.mode }}">
+        {% if is_replace %}
+          <div class="alert alert-warning">
+            این حالت همه کانال‌ها و پست‌های فعلی را حذف می‌کند. یک نسخه پشتیبان از دیتابیس و
+            دسته‌بندی‌های دستی ساخته می‌شود، اما ادامه فقط با تأیید صریح شما انجام می‌شود.
+          </div>
+          <label class="choice">
+            <input type="checkbox" name="confirm" value="yes" required data-replace-confirm>
+            <span>
+              <strong>حذف همه را تأیید می‌کنم</strong>
+              <small>مطمئنم که کانال‌ها و پست‌های فعلی حذف و از این فایل بازسازی می‌شوند.</small>
+            </span>
+          </label>
+        {% endif %}
+        <div class="form-actions">
+          <button class="btn {% if is_replace %}btn-danger{% endif %}" type="submit">تأیید و اجرا</button>
+          <a class="btn btn-secondary" href="{% url 'importer:index' %}">بازگشت</a>
+        </div>
+      </form>
+    </section>
+  {% endif %}
+
+  {% if not job.is_preview and job.status == 'done' %}
+    <section class="panel">
+      <h2 class="panel-title">نتیجه ایمپورت</h2>
+      <ul class="check-list">
+        <li>وضعیت‌ها: {{ summary.status_counts|default:"—" }}</li>
+        {% if summary.warnings %}<li>هشدارها: {{ summary.warnings }} مورد (فایل خطاها را ببینید).</li>{% endif %}
+        {% if summary.unknown_status %}<li>وضعیت ناشناخته: {{ summary.unknown_status }} ردیف → «بدون داده».</li>{% endif %}
+        {% if summary.unknown_forward %}<li>مقدار ناشناخته در «فورواردی»: {{ summary.unknown_forward }} مورد → «خیر».</li>{% endif %}
+        {% if summary.manual_total %}
+          <li>دسته‌های دستی: {{ summary.manual_total }} مورد — برگردانده {{ summary.manual_restored }}، گم‌شده {{ summary.manual_missing }}.</li>
+        {% endif %}
+        {% if summary.database_backup %}<li>پشتیبان دیتابیس: <code dir="ltr">{{ summary.database_backup }}</code></li>{% endif %}
+        {% if summary.manual_backup %}<li>پشتیبان دسته‌های دستی: <code dir="ltr">{{ summary.manual_backup }}</code></li>{% endif %}
+      </ul>
+      <div class="form-actions">
+        {% if has_errors_file %}
+          <a class="btn" href="{% url 'importer:job_errors' job.pk %}">دانلود فایل خطاها (CSV)</a>
+        {% endif %}
+        <a class="btn btn-secondary" href="{% url 'importer:index' %}">ایمپورت بعدی</a>
+        <a class="btn btn-secondary" href="{% url 'channels:list' %}">فهرست کانال‌ها</a>
+      </div>
+    </section>
+  {% endif %}
+
+  {% if is_running %}
+    <script>
+      (function () {
+        var url = "{% url 'importer:job_status' job.pk %}";
+        var bar = document.querySelector("[data-progress-bar]");
+        var label = document.querySelector("[data-progress-label]");
+        var statusLabel = document.querySelector("[data-status-label]");
+        var counters = document.querySelectorAll("[data-counter]");
+
+        function tick() {
+          fetch(url, { headers: { "Accept": "application/json" } })
+            .then(function (response) {
+              if (!response.ok) throw new Error("status " + response.status);
+              return response.json();
+            })
+            .then(function (data) {
+              if (bar) bar.style.width = data.progress + "%";
+              if (label) label.textContent = data.progress;
+              if (statusLabel) statusLabel.textContent = data.status_label;
+              counters.forEach(function (node) {
+                var key = node.getAttribute("data-counter");
+                if (data.counters && Object.prototype.hasOwnProperty.call(data.counters, key)) {
+                  node.textContent = data.counters[key];
+                }
+              });
+              if (data.status === "done" || data.status === "failed") {
+                window.location.reload();
+                return;
+              }
+              window.setTimeout(tick, 1000);
+            })
+            .catch(function () {
+              window.setTimeout(tick, 1500);
+            });
+        }
+
+        window.setTimeout(tick, 1000);
+      })();
+    </script>
+  {% endif %}
+{% endblock %}

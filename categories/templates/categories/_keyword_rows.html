@@ -1,0 +1,95 @@
+{% load keyword_extras %}
+<div class="kw-body-tools">
+  <span class="form-hint">برای ویرایش عبارت روی آن کلیک کنید؛ تغییر نوع و فعال‌بودن فوری ذخیره می‌شود.</span>
+  <button type="button" class="btn-link" data-action="toggle-advanced">نمای پیشرفته</button>
+</div>
+
+{% if keywords %}
+  <div class="table-wrap">
+    <table class="table kw-table{% if advanced %} is-advanced{% endif %}">
+      <thead>
+        <tr>
+          <th class="kw-check"><input type="checkbox" data-action="select-all" aria-label="انتخاب همه"></th>
+          <th>عبارت</th>
+          <th>نوع</th>
+          <th>فعال</th>
+          <th>حذف</th>
+          <th class="kw-adv">نام / بیو / پست</th>
+          <th class="kw-adv">حالت تطبیق</th>
+          <th class="kw-adv">تعداد کانال</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for keyword in keywords %}
+          <tr class="kw-row" data-keyword-id="{{ keyword.pk }}">
+            <td class="kw-check"><input type="checkbox" name="selected" value="{{ keyword.pk }}" form="workspace-bulk-form" aria-label="انتخاب {{ keyword.phrase }}"></td>
+            <td class="kw-phrase-cell">
+              <span class="kw-phrase" contenteditable="true" spellcheck="false" data-action="rename-keyword" data-original="{{ keyword.phrase }}">{{ keyword.phrase|highlight:highlight_query }}</span>
+              {% if keyword.is_frequent %}<span class="badge badge-frequent">پرتکرار</span>{% endif %}
+            </td>
+            <td>
+              <select class="kw-type-select" data-action="keyword-type" aria-label="نوع {{ keyword.phrase }}">
+                {% for value, label in type_labels.items %}
+                  <option value="{{ value }}" {% if keyword.work_type == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+                {% if keyword.work_type == "custom" %}<option value="custom" selected disabled>سفارشی</option>{% endif %}
+              </select>
+            </td>
+            <td>
+              <label class="switch" title="فعال بودن">
+                <input type="checkbox" data-action="keyword-toggle" {% if keyword.is_active %}checked{% endif %} aria-label="فعال بودن {{ keyword.phrase }}">
+                <span class="switch-track" aria-hidden="true"></span>
+              </label>
+            </td>
+            <td class="nowrap"><button type="button" class="icon-btn danger" data-action="delete-keyword" aria-label="حذف {{ keyword.phrase }}">×</button></td>
+            <td class="kw-adv nowrap" dir="ltr">{{ keyword.score_name|floatformat:"-2" }} / {{ keyword.score_bio|floatformat:"-2" }} / {{ keyword.score_posts|floatformat:"-2" }}</td>
+            <td class="kw-adv">{{ keyword.get_match_mode_display }}</td>
+            <td class="kw-adv nowrap" dir="ltr">{{ keyword.match_count }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <p class="muted kw-empty">کلیدواژه‌ای با این فیلترها پیدا نشد؛ عبارت تازه‌ای اضافه کنید.</p>
+{% endif %}
+
+<div class="kw-add-grid">
+  <form class="kw-add-form kw-quick-add" data-category-id="{{ category_id }}">
+    {% csrf_token %}
+    <input type="hidden" name="category" value="{{ category_id }}">
+    <input type="hidden" name="match_mode" value="prefix">
+    <input type="hidden" name="is_active" value="on">
+    <label class="field kw-quick-phrase">
+      <span class="sr-only">کلیدواژه تازه</span>
+      <input type="text" name="phrase" maxlength="255" required placeholder="کلیدواژهٔ تازه… (Enter برای افزودن)">
+    </label>
+    <select name="strength" aria-label="نوع کلیدواژه">
+      {% for value, label in type_labels.items %}
+        <option value="{{ value }}">{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button class="btn btn-compact" type="submit">افزودن</button>
+    <button class="btn-link" type="button" data-action="toggle-bulk-add">چندتایی</button>
+    <span class="form-hint kw-form-message" hidden></span>
+  </form>
+
+  <form class="kw-bulk-add-form" data-category-id="{{ category_id }}" hidden>
+    {% csrf_token %}
+    <input type="hidden" name="category" value="{{ category_id }}">
+    <label class="field">
+      <span class="field-label">هر خط یک کلیدواژه؛ اختیاری: <code dir="ltr">عبارت | weak | exact</code></span>
+      <textarea name="lines" rows="3" placeholder="آموزش آنلاین&#10;عطر | weak | exact"></textarea>
+    </label>
+    <div class="form-actions">
+      <select name="strength" aria-label="نوع پیش‌فرض">
+        <option value="strong">قوی</option>
+        <option value="weak">ضعیف</option>
+        <option value="penalty">جریمه</option>
+      </select>
+      <button class="btn btn-secondary btn-compact" type="submit">افزودن گروهی</button>
+      <button class="btn-link" type="button" data-action="toggle-bulk-add">بستن</button>
+      <span class="form-hint kw-form-message" hidden></span>
+    </div>
+  </form>
+</div>

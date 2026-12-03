@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+
+{% block content %}
+  {% if job.status == 'failed' %}
+    <div class="alert alert-error">اجرا با خطا متوقف شد: <strong>{{ job.error }}</strong></div>
+  {% endif %}
+
+  <section class="panel">
+    <div class="job-head">
+      <div>
+        <h2 class="panel-title">دسته‌بندی خودکار</h2>
+        <p class="panel-text">{% if job.only_uncategorized %}فقط کانال‌های بدون دسته{% else %}همه کانال‌ها{% endif %}</p>
+      </div>
+      <span class="badge badge-{{ job.status }}" data-status-label>{{ job.get_status_display }}</span>
+    </div>
+
+    <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ job.progress }}">
+      <div class="progress-bar" data-progress-bar style="width: {{ job.progress }}%"></div>
+    </div>
+    <p class="form-hint"><span data-progress-label>{{ job.progress }}</span>٪</p>
+
+    <div class="stat-grid">
+      <div class="stat-card"><span class="stat-label">کل کانال‌ها</span><strong class="stat-value" data-counter="total_channels">{{ job.total_channels }}</strong></div>
+      <div class="stat-card"><span class="stat-label">دسته‌بندی‌شده</span><strong class="stat-value" data-counter="categorized">{{ job.categorized }}</strong></div>
+      <div class="stat-card"><span class="stat-label">رکورد ساخته‌شده</span><strong class="stat-value" data-counter="links_created">{{ job.links_created }}</strong></div>
+      <div class="stat-card"><span class="stat-label">مستثنی‌شده</span><strong class="stat-value" data-counter="skipped_excluded">{{ job.skipped_excluded }}</strong></div>
+    </div>
+    {% if job.status == 'done' and summary.elapsed %}
+      <p class="form-hint">زمان اجرا: {{ summary.elapsed }} ثانیه</p>
+    {% endif %}
+    <div class="form-actions">
+      <a class="btn btn-secondary" href="{% url 'categories:list' %}">بازگشت به دسته‌ها</a>
+      <a class="btn btn-secondary" href="{% url 'categories:keywords' %}">کلیدواژه‌ها</a>
+    </div>
+  </section>
+
+  {% if is_running %}
+    <script>
+      (function () {
+        var url = "{% url 'categories:job_status' job.pk %}";
+        var bar = document.querySelector("[data-progress-bar]");
+        var label = document.querySelector("[data-progress-label]");
+        var statusLabel = document.querySelector("[data-status-label]");
+        var counters = document.querySelectorAll("[data-counter]");
+        function tick() {
+          fetch(url, { headers: { "Accept": "application/json" } })
+            .then(function (response) { if (!response.ok) throw new Error(response.status); return response.json(); })
+            .then(function (data) {
+              if (bar) bar.style.width = data.progress + "%";
+              if (label) label.textContent = data.progress;
+              if (statusLabel) statusLabel.textContent = data.status_label;
+              counters.forEach(function (node) {
+                var key = node.getAttribute("data-counter");
+                if (data.counters && Object.prototype.hasOwnProperty.call(data.counters, key)) {
+                  node.textContent = data.counters[key];
+                }
+              });
+              if (data.status === "done" || data.status === "failed") { window.location.reload(); return; }
+              window.setTimeout(tick, 1000);
+            })
+            .catch(function () { window.setTimeout(tick, 1500); });
+        }
+        window.setTimeout(tick, 1000);
+      })();
+    </script>
+  {% endif %}
+{% endblock %}

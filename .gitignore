@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Local database
+db.sqlite3
+db.sqlite3-journal
+
+# Generated files
+staticfiles/
+logs/*.log
+logs/*.log.*
+
+# User data (keep the folders, ignore the content)
+data_input/*
+!data_input/README.txt
+backups/*
+!backups/.gitkeep

@@ -1,0 +1,53 @@
+{% load static %}
+<tr data-channel="{{ row.channel_id }}">
+  <td data-col="channel_id" data-label="شناسه"><a class="channel-id-link" href="{% url 'channels:detail' row.channel_id %}{% if list_query %}?{{ list_query }}{% endif %}" dir="ltr" title="باز کردن جزئیات کانال">{{ row.channel_id }}</a></td>
+  <td data-col="name" data-label="نام"><span class="channel-name" title="{{ row.name }}">{{ row.name }}</span></td>
+  <td data-col="members" data-label="اعضا" dir="ltr">
+    {% if row.members is not None %}
+      <span class="num" data-format="compact" data-raw="{{ row.members }}">{{ row.members }}</span>
+    {% else %}
+      <span class="muted">—</span>
+    {% endif %}
+  </td>
+  <td data-col="view_percent" data-label="درصد بازدید" dir="ltr">
+    {% if row.view_percent is not None %}
+      <span class="num" data-format="percent" data-raw="{{ row.view_percent }}">{{ row.view_percent }}٪</span>
+    {% else %}
+      <span class="view-null" title="{{ row.view_reason }}">{{ row.view_reason }}</span>
+    {% endif %}
+  </td>
+  <td data-col="status" data-label="وضعیت">
+    {% if row.status == 'complete' %}
+      <span class="status-badge status-complete"><span class="status-dot" aria-hidden="true"></span>{{ row.status_label }}</span>
+    {% elif row.status == 'low_activity' %}
+      <span class="status-badge status-low"><span class="status-dot" aria-hidden="true"></span>{{ row.status_label }}</span>
+    {% elif row.status == 'no_data' %}
+      <span class="status-badge status-none"><span class="status-dot" aria-hidden="true"></span>{{ row.status_label }}</span>
+    {% elif row.status == 'not_found' %}
+      <span class="status-badge status-missing"><span class="status-dot" aria-hidden="true"></span>{{ row.status_label }}</span>
+    {% else %}
+      <span class="muted">—</span>
+    {% endif %}
+  </td>
+  <td data-col="categories" data-label="دسته‌ها">
+    <div class="cat-list">
+      {% for category in row.categories|slice:":3" %}
+        <span class="cat-badge {% if category.level == 'strong' %}cat-strong{% else %}cat-probable{% endif %}" style="--cat-color: {{ category.color }};" title="{{ category.name }}{% if category.is_main %} — دسته اصلی{% endif %}">{% if category.is_main %}<span class="cat-main" aria-label="دسته اصلی">★</span>{% endif %}{{ category.name }}</span>
+      {% endfor %}
+      {% if row.categories|length > 3 %}
+        <span class="cat-badge cat-more" title="{% for category in row.categories|slice:'3:' %}{{ category.name }}{% if not forloop.last %}، {% endif %}{% endfor %}">+{{ row.categories|length|add:"-3" }}</span>
+      {% endif %}
+      {% if not row.categories %}
+        <span class="muted">بدون دسته</span>
+      {% endif %}
+    </div>
+  </td>
+  <td data-col="is_shop" data-label="فروشنده">
+    {% if row.is_shop %}
+      <span class="badge badge-shop"><span class="badge-spark" aria-hidden="true">●</span>فروشنده</span>
+    {% else %}
+      <span class="badge badge-noshop">غیرفروشنده</span>
+    {% endif %}
+  </td>
+  <td data-col="bio" data-label="بیو" class="bio-cell"><span title="{{ row.bio_short }}">{{ row.bio_short|default:"—" }}</span></td>
+</tr>

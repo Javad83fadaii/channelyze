@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <section class="panel">
+    <form method="post" class="import-form" data-keyword-form>
+      {% csrf_token %}
+      <div class="form-row">
+        <label class="field"><span class="field-label">{{ form.category.label }}</span>{{ form.category }}{{ form.category.errors }}</label>
+        <label class="field"><span class="field-label">{{ form.phrase.label }}</span>{{ form.phrase }}{{ form.phrase.errors }}</label>
+        <label class="field"><span class="field-label">{{ form.strength.label }}</span>{{ form.strength }}{{ form.strength.errors }}</label>
+        <label class="field"><span class="field-label">{{ form.score_name.label }}</span>{{ form.score_name }}{{ form.score_name.errors }}</label>
+        <label class="field"><span class="field-label">{{ form.score_bio.label }}</span>{{ form.score_bio }}{{ form.score_bio.errors }}</label>
+        <label class="field"><span class="field-label">{{ form.score_posts.label }}</span>{{ form.score_posts }}{{ form.score_posts.errors }}</label>
+        <label class="field"><span class="field-label">{{ form.match_mode.label }}</span>{{ form.match_mode }}</label>
+        <label class="field"><span class="field-label">{{ form.is_active.label }}</span>{{ form.is_active }}</label>
+      </div>
+      <p class="form-hint">{{ form.strength.help_text }}</p>
+      <div class="form-actions">
+        <button class="btn" type="submit">ذخیره</button>
+        <a class="btn btn-secondary" href="{% url 'categories:keywords' %}">بازگشت</a>
+      </div>
+    </form>
+  </section>
+
+  <script>
+    (function () {
+      var presets = { strong: [6, 4, 2], weak: [3, 2, 1], penalty: [-6, -4, 0] };
+      var form = document.querySelector("form[data-keyword-form]");
+      var select = form && form.querySelector("[name=strength]");
+      if (!select) return;
+      select.addEventListener("change", function () {
+        var values = presets[select.value] || presets.strong;
+        ["score_name", "score_bio", "score_posts"].forEach(function (name, index) {
+          var input = form.querySelector("[name=" + name + "]");
+          if (input) input.value = values[index];
+        });
+      });
+    })();
+  </script>
+{% endblock %}
