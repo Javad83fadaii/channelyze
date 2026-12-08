@@ -170,6 +170,14 @@ code {
   color: #8aa0bb;
   font-size: 11.5px;
   padding-inline: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sidebar-version {
+  color: #b9cbe2;
+  font-weight: 500;
 }
 
 .main {
@@ -3038,3 +3046,63 @@ body.is-loading .results-panel::before {
   animation: ws-spin 0.7s linear infinite;
 }
 @keyframes ws-spin { to { transform: rotate(360deg); } }
+
+/* Stage 10: admins list/detail and inline keyword scores */
+.badge-danger { background: #fde8e8; color: #b42318; }
+.admin-handle { font-family: "Vazirmatn", sans-serif; font-weight: 700; color: #1f4e79; }
+.admin-context {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #667085;
+  font-size: 11px;
+}
+.admin-extract { margin: 8px 0 12px; padding: 8px 10px; border: 1px solid #d8e4f6; border-radius: 8px; background: #f8fbff; }
+.admin-extract-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.check-inline { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; }
+.admin-global-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.admin-global-actions form { display: inline; }
+.admins-table td, .admins-table th { vertical-align: middle; }
+.admins-table .detail-actions form { display: inline-block; margin: 0 2px; }
+.kw-score-inputs { display: inline-flex; align-items: center; gap: 3px; }
+.kw-score-input { width: 58px; padding: 3px 4px; border: 1px solid var(--line); border-radius: 5px; font-size: 11px; text-align: center; }
+.kw-mode-select { padding: 3px 5px; border: 1px solid var(--line); border-radius: 5px; font-size: 11px; }
+.admin-manual-add { margin-top: 10px; flex-wrap: wrap; }
+.admin-manual-add .field { min-width: 160px; }
+@media (max-width: 900px) {
+  .admin-context { max-width: 160px; }
+  .admin-extract-row { align-items: flex-start; }
+}
+
+/* Stage 11: admin quality improvements */
+.badge-shared { background: #fff4e5; color: #b54708; }
+.filter-warning {
+  margin: 4px 0 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #fff4e5;
+  color: #b54708;
+  font-size: 11px;
+}
+.admin-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.main-cats {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: #475467;
+}
+.not-admin-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.blocklist-add-form { margin-bottom: 12px; }

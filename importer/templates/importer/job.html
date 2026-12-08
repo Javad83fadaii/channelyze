@@ -30,25 +30,29 @@
         <strong class="stat-value" data-counter="total_rows">{{ job.total_rows }}</strong>
       </div>
       <div class="stat-card">
-        <span class="stat-label">کانال جدید</span>
+        <span class="stat-label">{% if is_keywords %}کلیدواژه جدید{% else %}کانال جدید{% endif %}</span>
         <strong class="stat-value" data-counter="created">{{ job.created }}</strong>
       </div>
       <div class="stat-card">
-        <span class="stat-label">کانال آپدیت‌شده</span>
+        <span class="stat-label">{% if is_keywords %}بدون تغییر{% else %}کانال آپدیت‌شده{% endif %}</span>
         <strong class="stat-value" data-counter="updated">{{ job.updated }}</strong>
       </div>
+      {% if not is_keywords %}
+        <div class="stat-card">
+          <span class="stat-label">قدیمی‌تر (ردشده)</span>
+          <strong class="stat-value" data-counter="skipped_older">{{ job.skipped_older }}</strong>
+        </div>
+      {% endif %}
       <div class="stat-card">
-        <span class="stat-label">قدیمی‌تر (ردشده)</span>
-        <strong class="stat-value" data-counter="skipped_older">{{ job.skipped_older }}</strong>
-      </div>
-      <div class="stat-card">
-        <span class="stat-label">ردیف خراب</span>
+        <span class="stat-label">{% if is_keywords %}ردیف نامعتبر{% else %}ردیف خراب{% endif %}</span>
         <strong class="stat-value" data-counter="rejected">{{ job.rejected }}</strong>
       </div>
-      <div class="stat-card">
-        <span class="stat-label">پست نوشته‌شده</span>
-        <strong class="stat-value" data-counter="posts_created">{{ job.posts_created }}</strong>
-      </div>
+      {% if not is_keywords %}
+        <div class="stat-card">
+          <span class="stat-label">پست نوشته‌شده</span>
+          <strong class="stat-value" data-counter="posts_created">{{ job.posts_created }}</strong>
+        </div>
+      {% endif %}
     </div>
 
     {% if job.status == 'done' and summary.elapsed %}
@@ -60,12 +64,21 @@
     <section class="panel">
       <h2 class="panel-title">۲) نتیجه پیش‌نمایش</h2>
       <p class="panel-text">
-        با این فایل <strong>{{ job.created }}</strong> کانال جدید ساخته می‌شود،
-        <strong>{{ job.updated }}</strong> کانال آپدیت می‌شود،
-        <strong>{{ job.skipped_older }}</strong> ردیف به‌خاطر قدیمی‌بودن رد می‌شود و
-        <strong>{{ job.rejected }}</strong> ردیف خراب است.
+        {% if is_keywords %}
+          با این فایل <strong>{{ job.created }}</strong> کلیدواژه جدید ساخته می‌شود،
+          <strong>{{ job.updated }}</strong> مورد بدون تغییر می‌ماند و
+          <strong>{{ job.rejected }}</strong> ردیف نامعتبر است.
+        {% else %}
+          با این فایل <strong>{{ job.created }}</strong> کانال جدید ساخته می‌شود،
+          <strong>{{ job.updated }}</strong> کانال آپدیت می‌شود،
+          <strong>{{ job.skipped_older }}</strong> ردیف به‌خاطر قدیمی‌بودن رد می‌شود و
+          <strong>{{ job.rejected }}</strong> ردیف خراب است.
+        {% endif %}
         {% if summary.unknown_status %}
           وضعیت <strong>{{ summary.unknown_status }}</strong> ردیف ناشناخته بود و «بدون داده» ثبت می‌شود.
+        {% endif %}
+        {% if summary.view_percent_computed %}
+          درصد بازدید <strong>{{ summary.view_percent_computed }}</strong> ردیف از میانگین بازدید و اعضا محاسبه شد.
         {% endif %}
         {% if summary.manual_total %}
           <br>دسته‌بندی دستی موجود: <strong>{{ summary.manual_total }}</strong> مورد؛ در حالت «حذف همه» پس از ایمپورت برگردانده می‌شوند.
@@ -76,22 +89,35 @@
         <h3 class="sub-title">۱۰ ردیف نمونه</h3>
         <div class="table-wrap">
           <table class="table">
-            <thead>
-              <tr><th>سطر</th><th>شناسه</th><th>نام</th><th>وضعیت</th><th>اعضا</th><th>درصد بازدید</th><th>پست‌ها</th></tr>
-            </thead>
-            <tbody>
-              {% for sample in samples %}
-                <tr>
-                  <td>{{ sample.row }}</td>
-                  <td dir="ltr">{{ sample.channel_id }}</td>
-                  <td>{{ sample.name|default:"—" }}</td>
-                  <td>{{ sample.status_label|default:sample.status }}</td>
-                  <td>{{ sample.members|default_if_none:"—" }}</td>
-                  <td>{% if sample.view_percent is not None %}{{ sample.view_percent|floatformat:2 }}{% else %}—{% endif %}</td>
-                  <td>{{ sample.posts }}</td>
-                </tr>
-              {% endfor %}
-            </tbody>
+            {% if is_keywords %}
+              <thead><tr><th>دسته</th><th>کلیدواژه</th><th>توضیح</th></tr></thead>
+              <tbody>
+                {% for sample in samples %}
+                  <tr>
+                    <td>{{ sample.category|default:"—" }}</td>
+                    <td>{{ sample.phrase|default:"—" }}</td>
+                    <td>{{ sample.reason|default:"—" }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            {% else %}
+              <thead>
+                <tr><th>سطر</th><th>شناسه</th><th>نام</th><th>وضعیت</th><th>اعضا</th><th>درصد بازدید</th><th>پست‌ها</th></tr>
+              </thead>
+              <tbody>
+                {% for sample in samples %}
+                  <tr>
+                    <td>{{ sample.row }}</td>
+                    <td dir="ltr">{{ sample.channel_id }}</td>
+                    <td>{{ sample.name|default:"—" }}</td>
+                    <td>{{ sample.status_label|default:sample.status }}</td>
+                    <td>{{ sample.members|default_if_none:"—" }}</td>
+                    <td>{% if sample.view_percent is not None %}{{ sample.view_percent|floatformat:2 }}{% if sample.view_percent_computed %} (محاسبه‌شده){% endif %}{% else %}—{% endif %}</td>
+                    <td>{{ sample.posts }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            {% endif %}
           </table>
         </div>
       {% endif %}
@@ -100,23 +126,37 @@
         <h3 class="sub-title">نمونه ردیف‌های ردشده ({{ job.rejected }} مورد)</h3>
         <div class="table-wrap">
           <table class="table">
-            <thead><tr><th>سطر</th><th>شناسه</th><th>دلیل</th></tr></thead>
-            <tbody>
-              {% for item in rejected_samples %}
-                <tr>
-                  <td>{{ item.row }}</td>
-                  <td dir="ltr">{{ item.channel_id|default:"—" }}</td>
-                  <td>{{ item.reason }}</td>
-                </tr>
-              {% endfor %}
-            </tbody>
+            {% if is_keywords %}
+              <thead><tr><th>دسته</th><th>کلیدواژه</th><th>دلیل</th></tr></thead>
+              <tbody>
+                {% for item in rejected_samples %}
+                  <tr>
+                    <td>{{ item.category|default:"—" }}</td>
+                    <td>{{ item.phrase|default:"—" }}</td>
+                    <td>{{ item.reason }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            {% else %}
+              <thead><tr><th>سطر</th><th>شناسه</th><th>دلیل</th></tr></thead>
+              <tbody>
+                {% for item in rejected_samples %}
+                  <tr>
+                    <td>{{ item.row }}</td>
+                    <td dir="ltr">{{ item.channel_id|default:"—" }}</td>
+                    <td>{{ item.reason }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            {% endif %}
           </table>
         </div>
       {% endif %}
 
       <form method="post" action="{% url 'importer:start' %}" class="confirm-form">
         {% csrf_token %}
-        <input type="hidden" name="file_name" value="{{ job.file_name }}">
+        <input type="hidden" name="preview_job" value="{{ job.pk }}">
+        <input type="hidden" name="data_type" value="{{ job.data_type }}">
         <input type="hidden" name="mode" value="{{ job.mode }}">
         {% if is_replace %}
           <div class="alert alert-warning">
@@ -143,22 +183,37 @@
     <section class="panel">
       <h2 class="panel-title">نتیجه ایمپورت</h2>
       <ul class="check-list">
-        <li>وضعیت‌ها: {{ summary.status_counts|default:"—" }}</li>
-        {% if summary.warnings %}<li>هشدارها: {{ summary.warnings }} مورد (فایل خطاها را ببینید).</li>{% endif %}
-        {% if summary.unknown_status %}<li>وضعیت ناشناخته: {{ summary.unknown_status }} ردیف → «بدون داده».</li>{% endif %}
-        {% if summary.unknown_forward %}<li>مقدار ناشناخته در «فورواردی»: {{ summary.unknown_forward }} مورد → «خیر».</li>{% endif %}
-        {% if summary.manual_total %}
-          <li>دسته‌های دستی: {{ summary.manual_total }} مورد — برگردانده {{ summary.manual_restored }}، گم‌شده {{ summary.manual_missing }}.</li>
+        {% if is_keywords %}
+          <li>کلیدواژه جدید: {{ summary.created|default:0 }} — تکراری: {{ summary.duplicates|default:0 }} — بدون تغییر: {{ summary.unchanged|default:0 }}.</li>
+          <li>دسته جدید: {{ summary.categories_created|default:0 }} — ردیف نامعتبر: {{ summary.invalid|default:0 }}.</li>
+          {% if summary.deleted %}<li>کلیدواژه‌های حذف‌شده در حالت جایگزینی: {{ summary.deleted }}.</li>{% endif %}
+          {% if summary.backup_path %}<li>پشتیبان کلیدواژه‌ها: <code dir="ltr">{{ summary.backup_path }}</code></li>{% endif %}
+        {% else %}
+          <li>وضعیت‌ها: {{ summary.status_counts|default:"—" }}</li>
+          {% if summary.warnings %}<li>هشدارها: {{ summary.warnings }} مورد (فایل خطاها را ببینید).</li>{% endif %}
+          {% if summary.unknown_status %}<li>وضعیت ناشناخته: {{ summary.unknown_status }} ردیف → «بدون داده».</li>{% endif %}
+          {% if summary.unknown_forward %}<li>مقدار ناشناخته در «فورواردی»: {{ summary.unknown_forward }} مورد → «خیر».</li>{% endif %}
+          {% if summary.invalid_dates %}<li>تاریخ نامعتبر: {{ summary.invalid_dates }} مورد → خالی ثبت شد.</li>{% endif %}
+          {% if summary.view_percent_computed %}<li>درصد محاسبه‌شده از میانگین: {{ summary.view_percent_computed }} ردیف.</li>{% endif %}
+          {% if summary.auto_post_ids %}<li>شناسه پست مصنوعی: {{ summary.auto_post_ids }} پست.</li>{% endif %}
+          {% if summary.posts_over_cap %}<li>پست بیش از سقف: {{ summary.posts_over_cap }} مورد نادیده گرفته شد.</li>{% endif %}
+          {% if summary.manual_total %}
+            <li>دسته‌های دستی: {{ summary.manual_total }} مورد — برگردانده {{ summary.manual_restored }}، گم‌شده {{ summary.manual_missing }}.</li>
+          {% endif %}
+          {% if summary.database_backup %}<li>پشتیبان دیتابیس: <code dir="ltr">{{ summary.database_backup }}</code></li>{% endif %}
+          {% if summary.manual_backup %}<li>پشتیبان دسته‌های دستی: <code dir="ltr">{{ summary.manual_backup }}</code></li>{% endif %}
         {% endif %}
-        {% if summary.database_backup %}<li>پشتیبان دیتابیس: <code dir="ltr">{{ summary.database_backup }}</code></li>{% endif %}
-        {% if summary.manual_backup %}<li>پشتیبان دسته‌های دستی: <code dir="ltr">{{ summary.manual_backup }}</code></li>{% endif %}
       </ul>
       <div class="form-actions">
         {% if has_errors_file %}
           <a class="btn" href="{% url 'importer:job_errors' job.pk %}">دانلود فایل خطاها (CSV)</a>
         {% endif %}
         <a class="btn btn-secondary" href="{% url 'importer:index' %}">ایمپورت بعدی</a>
-        <a class="btn btn-secondary" href="{% url 'channels:list' %}">فهرست کانال‌ها</a>
+        {% if is_keywords %}
+          <a class="btn btn-secondary" href="{% url 'categories:workspace' %}">فضای کار کلیدواژه‌ها</a>
+        {% else %}
+          <a class="btn btn-secondary" href="{% url 'channels:list' %}">فهرست کانال‌ها</a>
+        {% endif %}
       </div>
     </section>
   {% endif %}

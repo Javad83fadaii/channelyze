@@ -37,6 +37,17 @@
     "is_shop",
     "bio"
   ];
+  var availability = config.availability || {};
+
+  function columnAvailable(name) {
+    if (name === "view_percent") return availability.has_view_percent !== false;
+    if (name === "bio") return availability.has_bio !== false;
+    if (name === "status") return availability.has_status !== false;
+    if (name === "members") return availability.has_members !== false;
+    return true;
+  }
+
+  var AVAILABLE_COLUMNS = ALL_COLUMNS.filter(columnAvailable);
   var FA_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
   var STATUS_CLASSES = {
     complete: "status-complete",
@@ -201,6 +212,8 @@
     });
     if (params.get("q") && !params.has("scope")) {
       ["name", "bio", "posts"].forEach(function (scope) {
+        if (scope === "bio" && availability.has_bio === false) return;
+        if (scope === "posts" && availability.has_posts === false) return;
         params.append("scope", scope);
       });
     }
@@ -240,47 +253,60 @@
     var shop = row.is_shop
       ? '<span class="badge badge-shop"><span class="badge-spark" aria-hidden="true">●</span>فروشنده</span>'
       : '<span class="badge badge-noshop">غیرفروشنده</span>';
-    return (
-      '<tr data-channel="' +
-      escapeAttribute(row.channel_id) +
-      '">' +
+    var cells = "";
+    cells +=
       '<td data-col="channel_id" data-label="شناسه"><a class="channel-id-link" dir="ltr" href="' +
       escapeAttribute(detailUrl) +
       '" title="باز کردن جزئیات کانال">' +
       escapeHtml(row.channel_id) +
-      "</a></td>" +
+      "</a></td>";
+    cells +=
       '<td data-col="name" data-label="نام"><span class="channel-name" title="' +
       escapeAttribute(row.name) +
       '">' +
       escapeHtml(row.name) +
-      "</span></td>" +
-      '<td data-col="members" data-label="اعضا" dir="ltr">' +
-      membersCell +
-      "</td>" +
-      '<td data-col="view_percent" data-label="درصد بازدید" dir="ltr">' +
-      viewCell +
-      "</td>" +
-      '<td data-col="status" data-label="وضعیت">' +
-      statusBadge(row.status, row.status_label) +
-      "</td>" +
+      "</span></td>";
+    if (columnAvailable("members")) {
+      cells +=
+        '<td data-col="members" data-label="اعضا" dir="ltr">' +
+        membersCell +
+        "</td>";
+    }
+    if (columnAvailable("view_percent")) {
+      cells +=
+        '<td data-col="view_percent" data-label="درصد بازدید" dir="ltr">' +
+        viewCell +
+        "</td>";
+    }
+    if (columnAvailable("status")) {
+      cells +=
+        '<td data-col="status" data-label="وضعیت">' +
+        statusBadge(row.status, row.status_label) +
+        "</td>";
+    }
+    cells +=
       '<td data-col="categories" data-label="دسته‌ها">' +
       categoryBadges(row.categories) +
-      "</td>" +
-      '<td data-col="is_shop" data-label="فروشنده">' +
-      shop +
-      "</td>" +
-      '<td data-col="bio" data-label="بیو" class="bio-cell"><span title="' +
-      escapeAttribute(row.bio_short || "") +
-      '">' +
-      escapeHtml(row.bio_short || "—") +
-      "</span></td>" +
-      "</tr>"
+      "</td>";
+    cells +=
+      '<td data-col="is_shop" data-label="فروشنده">' + shop + "</td>";
+    if (columnAvailable("bio")) {
+      cells +=
+        '<td data-col="bio" data-label="بیو" class="bio-cell"><span title="' +
+        escapeAttribute(row.bio_short || "") +
+        '">' +
+        escapeHtml(row.bio_short || "—") +
+        "</span></td>";
+    }
+    return (
+      '<tr data-channel="' + escapeAttribute(row.channel_id) + '">' + cells + "</tr>"
     );
   }
 
   function emptyStateHtml() {
+    var colspan = AVAILABLE_COLUMNS.length || 1;
     return (
-      '<tr class="empty-row"><td colspan="8">' +
+      '<tr class="empty-row"><td colspan="' + colspan + '">' +
       '<div class="empty-state table-empty">' +
       '<span class="empty-icon" aria-hidden="true">' +
       '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.2-3.2"></path></svg>' +
@@ -549,6 +575,21 @@
     if (q) {
       chips.push({ label: "جستجو: «" + q + "»", key: "q", keys: ["q"] });
     }
+    var admin = params.get("admin");
+    if (admin) {
+      chips.push({
+        label: "ادمین: «" + admin + "»",
+        key: "admin",
+        keys: ["admin"]
+      });
+    }
+    if (params.get("shared_admin")) {
+      chips.push({
+        label: "دارای ادمین مشترک",
+        key: "shared_admin",
+        keys: ["shared_admin"]
+      });
+    }
     var vmin = params.get("vmin");
     var vmax = params.get("vmax");
     if (vmin || vmax) {
@@ -780,16 +821,23 @@
     try {
       var stored = JSON.parse(window.localStorage.getItem(COLUMNS_KEY));
       if (Array.isArray(stored)) {
-        return stored;
+        var filtered = stored.filter(function (name) {
+          return AVAILABLE_COLUMNS.indexOf(name) !== -1;
+        });
+        return filtered;
       }
     } catch (error) {
       /* ignore malformed storage */
     }
-    return ALL_COLUMNS.slice();
+    return AVAILABLE_COLUMNS.slice();
   }
 
   function applyColumnVisibility(columns) {
-    var visible = Array.isArray(columns) ? columns : ALL_COLUMNS;
+    var visible = Array.isArray(columns)
+      ? columns.filter(function (name) {
+          return AVAILABLE_COLUMNS.indexOf(name) !== -1;
+        })
+      : AVAILABLE_COLUMNS.slice();
     document.querySelectorAll("[data-col]").forEach(function (element) {
       element.classList.toggle(
         "col-hidden",

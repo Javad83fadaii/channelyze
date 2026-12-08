@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+
+{% block content %}
+  {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+
+  {% if over_cap %}
+    <div class="alert alert-warning">
+      حجم پوشه بکاپ‌ها از سقف هشدار ({{ cap_mb }} مگابایت) بیشتر شده است.
+      بکاپ‌های قدیمی یا دستیِ غیرلازم را پاک کنید تا فضای دیسک آزاد شود.
+    </div>
+  {% endif %}
+
+  <section class="panel">
+    <h2 class="panel-title">تهیه نسخه پشتیبان</h2>
+    <p class="panel-text">
+      بکاپ با روش امن SQLite و بدون بستن پنل گرفته می‌شود؛ بنابراین حتی اگر
+      ایمپورت یا عملیات دیگری در جریان باشد، فایل بکاپ سالم خواهد بود.
+      قبل از هر «حذف همه و ایمپورت مجدد» هم به‌طور خودکار یک بکاپ ساخته می‌شود.
+    </p>
+    <p class="panel-text">
+      فقط آخرین <strong>{{ retention }}</strong> بکاپ <strong>خودکار</strong> نگه داشته می‌شود.
+      بکاپ‌های <strong>دستی</strong> هیچ‌وقت به‌صورت خودکار حذف نمی‌شوند.
+    </p>
+    <div class="form-actions">
+      <form method="post" action="{% url 'importer:backup_create' %}">
+        {% csrf_token %}
+        <button class="btn" type="submit">بکاپ بگیر</button>
+      </form>
+      <span class="form-hint">
+        فایل‌ها در پوشه <code>{{ backups_path }}</code> ذخیره می‌شوند.
+      </span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2 class="panel-title">بکاپ‌های موجود</h2>
+    <p class="panel-text">
+      حجم کل پوشه بکاپ‌ها: <strong>{{ total_mb }}</strong> مگابایت
+      (سقف هشدار: {{ cap_mb }} مگابایت)
+    </p>
+
+    {% if backups %}
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>نام فایل</th>
+              <th>تاریخ</th>
+              <th>حجم (مگابایت)</th>
+              <th>نوع</th>
+              <th>حذف</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in backups %}
+              <tr>
+                <td dir="ltr" class="nowrap">{{ item.name }}</td>
+                <td dir="ltr" class="nowrap">{{ item.modified_label }}</td>
+                <td dir="ltr">{{ item.size_mb }}</td>
+                <td>
+                  {% if item.kind == 'manual' %}
+                    <span class="badge badge-done">دستی</span>
+                  {% else %}
+                    <span class="badge">خودکار</span>
+                  {% endif %}
+                </td>
+                <td>
+                  <form method="post"
+                        action="{% url 'importer:backup_delete' item.name %}"
+                        onsubmit="return confirm('این بکاپ برای همیشه حذف شود؟');">
+                    {% csrf_token %}
+                    <button class="btn btn-small btn-danger" type="submit">حذف</button>
+                  </form>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="panel-text muted">هنوز هیچ بکاپی ساخته نشده است.</p>
+    {% endif %}
+  </section>
+{% endblock %}

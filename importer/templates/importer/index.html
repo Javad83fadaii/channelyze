@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block content %}
   {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
@@ -12,56 +13,102 @@
   {% endif %}
 
   <section class="panel">
-    <h2 class="panel-title">۱) انتخاب فایل و حالت</h2>
+    <h2 class="panel-title">۱) انتخاب فایل</h2>
     <p class="panel-text">
-      فایل‌های بزرگ را داخل پوشه <code>data_input</code> بگذارید و از لیست زیر انتخاب کنید.
-      آپلود فقط برای فایل‌های کوچک (حداکثر {{ max_upload_mb }} مگابایت) است؛ فایل چند صد مگابایتی را
-      مستقیم در همان پوشه کپی کنید تا حافظه و مرورگر درگیر نشوند.
+      فایل CSV، TSV، TXT یا Excel را بکشید و رها کنید. فایل به‌صورت جریانی در پوشه
+      <code>data_input</code> ذخیره می‌شود و بعد از آن وارد مرحله نگاشت ستون‌ها می‌شوید.
+      برای فایل‌های بزرگ نیازی به کپی دستی نیست.
     </p>
 
-    <form method="post" action="{% url 'importer:preview' %}" enctype="multipart/form-data" class="import-form">
+    <form id="upload-form" method="post" action="{% url 'importer:upload' %}" enctype="multipart/form-data" class="import-form">
       {% csrf_token %}
-      <div class="form-row">
-        <label class="field">
-          <span class="field-label">فایل CSV داخل data_input</span>
-          <select name="file_name">
-            <option value="">— انتخاب کنید —</option>
-            {% for file in files %}
-              <option value="{{ file.name }}">{{ file.name }} ({{ file.size_mb }} مگابایت)</option>
-            {% endfor %}
-          </select>
-        </label>
-        <label class="field">
-          <span class="field-label">یا آپلود فایل کوچک</span>
-          <input type="file" name="upload_file" accept=".csv,text/csv">
-        </label>
-      </div>
-
       <div class="field">
-        <span class="field-label">حالت ایمپورت</span>
+        <span class="field-label">نوع داده</span>
         <div class="choice-list">
-          {% for value, label in modes %}
+          {% for value, label in data_types %}
             <label class="choice">
-              <input type="radio" name="mode" value="{{ value }}" {% if value == 'upsert' %}checked{% endif %}>
-              <span>
-                <strong>{{ label }}</strong>
-                {% if value == 'replace' %}
-                  <small>
-                    همه کانال‌ها و پست‌ها حذف و از فایل بازسازی می‌شوند. قبل از حذف، یک کپی از دیتابیس
-                    و از دسته‌بندی‌های دستی در پوشه <code>backups</code> ذخیره می‌شود.
-                  </small>
-                {% endif %}
-              </span>
+              <input type="radio" name="data_type" value="{{ value }}" {% if forloop.first %}checked{% endif %}>
+              <span><strong>{{ label }}</strong></span>
             </label>
           {% endfor %}
         </div>
       </div>
 
+      <label class="dropzone" id="dropzone" for="upload-file">
+        <span class="dropzone-icon" aria-hidden="true">⇧</span>
+        <strong>فایل را اینجا رها کنید یا کلیک کنید</strong>
+        <small>csv، tsv، txt، xlsx، xlsm — حداکثر بدون محدودیت اندازه (فضای دیسک بررسی می‌شود)</small>
+        <input type="file" id="upload-file" name="upload_file" accept=".csv,.tsv,.txt,.xlsx,.xlsm" hidden>
+      </label>
+      <p class="form-hint" id="upload-name" hidden></p>
+      <div class="progress upload-progress" hidden id="upload-progress-wrap" role="progressbar" aria-valuemin="0" aria-valuemax="100">
+        <div class="progress-bar" id="upload-progress-bar" style="width: 0%"></div>
+      </div>
       <div class="form-actions">
-        <button class="btn" type="submit">پیش‌نمایش</button>
-        <span class="form-hint">پیش‌نمایش فقط فایل را می‌خواند و چیزی در دیتابیس نمی‌نویسد؛ بعد از دیدن نتیجه، اجرا را تأیید می‌کنید.</span>
+        <button class="btn" type="submit" id="upload-submit">آپلود و ادامه به نگاشت</button>
+        <span class="form-hint">پس از ذخیره، نوع داده و ستون‌ها را در صفحه بعد انتخاب می‌کنید.</span>
       </div>
     </form>
+  </section>
+
+  <section class="panel">
+    <h2 class="panel-title">یا انتخاب از فایل‌های موجود در data_input</h2>
+    {% if files %}
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr><th>فایل</th><th>حجم</th><th>تاریخ</th><th>نوع</th><th>ادامه</th></tr>
+          </thead>
+          <tbody>
+            {% for file in files %}
+              <tr>
+                <td dir="ltr">{{ file.name }}</td>
+                <td>{{ file.size_mb }} مگابایت</td>
+                <td dir="ltr">{{ file.modified }}</td>
+                <td>{{ file.ext }}</td>
+                <td>
+                  <div class="form-actions">
+                    <a class="btn btn-secondary btn-small" href="{% url 'importer:mapping' %}?file={{ file.name|urlencode }}&type=channels">کانال‌ها</a>
+                    <a class="btn btn-secondary btn-small" href="{% url 'importer:mapping' %}?file={{ file.name|urlencode }}&type=keywords">کلیدواژه‌ها</a>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="panel-text">هنوز فایلی در <code>data_input</code> نیست.</p>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <h2 class="panel-title">قالب‌های نگاشت</h2>
+    {% if templates %}
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>نام</th><th>نوع داده</th><th>هدرها</th><th>آخرین ویرایش</th><th></th></tr></thead>
+          <tbody>
+            {% for template in templates %}
+              <tr>
+                <td>{{ template.name }}</td>
+                <td>{{ template.get_data_type_display }}</td>
+                <td>{{ template.headers|length }} ستون</td>
+                <td dir="ltr">{{ template.updated_at|date:"Y-m-d H:i" }}</td>
+                <td>
+                  <form method="post" action="{% url 'importer:template_delete' template.pk %}">
+                    {% csrf_token %}
+                    <button class="btn btn-danger btn-small" type="submit">حذف</button>
+                  </form>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="panel-text">هنوز قالبی ذخیره نشده است؛ در صفحه نگاشت می‌توانید نگاشت فعلی را ذخیره کنید.</p>
+    {% endif %}
   </section>
 
   <section class="panel">
@@ -71,19 +118,14 @@
         <table class="table">
           <thead>
             <tr>
-              <th>فایل</th>
-              <th>نوع</th>
-              <th>حالت</th>
-              <th>وضعیت</th>
-              <th>پیشرفت</th>
-              <th>جدید / آپدیت / ردشده</th>
-              <th>زمان</th>
+              <th>فایل</th><th>نوع داده</th><th>نوع</th><th>حالت</th><th>وضعیت</th><th>پیشرفت</th><th>جدید / آپدیت / ردشده</th><th>زمان</th>
             </tr>
           </thead>
           <tbody>
             {% for item in jobs %}
               <tr>
                 <td><a href="{% url 'importer:job' item.pk %}">{{ item.file_name }}</a></td>
+                <td>{{ item.get_data_type_display }}</td>
                 <td>{% if item.is_preview %}پیش‌نمایش{% else %}ایمپورت{% endif %}</td>
                 <td>{{ item.get_mode_display }}</td>
                 <td><span class="badge badge-{{ item.status }}">{{ item.get_status_display }}</span></td>
@@ -99,4 +141,8 @@
       <p class="panel-text">هنوز هیچ ایمپورتی اجرا نشده است.</p>
     {% endif %}
   </section>
+{% endblock %}
+
+{% block scripts %}
+  <script src="{% static 'js/importer.js' %}" defer></script>
 {% endblock %}

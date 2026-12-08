@@ -12,6 +12,8 @@ from pathlib import Path
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
+from importer.command_utils import load_mapping_option
+from importer.field_specs import DATA_CHANNELS
 from importer.services import (
     ImportBusyError,
     ImportValidationError,
@@ -35,14 +37,33 @@ class Command(BaseCommand):
             action="store_true",
             help="فقط پیش‌نمایش؛ هیچ چیزی در دیتابیس نوشته نمی‌شود",
         )
+        parser.add_argument(
+            "--sheet",
+            default="",
+            help="نام شیت اکسل (برای xlsx/xlsm)؛ پیش‌فرض: خودکار",
+        )
+        parser.add_argument(
+            "--mapping",
+            default="",
+            help="نام قالب نگاشت یا مسیر فایل JSON نگاشت",
+        )
 
     def handle(self, *args, **options):
         path = self._resolve(options["path"])
+        source = {"sheet": options.get("sheet") or ""}
         try:
+            mapping = load_mapping_option(
+                options.get("mapping") or "",
+                DATA_CHANNELS,
+                path,
+                source,
+            )
             report = import_channels(
                 path,
                 mode=options["mode"],
                 dry_run=options["dry_run"],
+                mapping=mapping,
+                source=source,
             )
         except (ImportValidationError, ImportBusyError) as exc:
             raise CommandError(str(exc)) from exc

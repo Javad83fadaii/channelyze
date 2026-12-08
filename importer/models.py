@@ -22,12 +22,22 @@ class ImportJob(models.Model):
 
     file_path = models.TextField("مسیر فایل")
     file_name = models.CharField("نام فایل", max_length=255)
+    data_type = models.CharField(
+        "نوع داده",
+        max_length=16,
+        choices=[("channels", "کانال‌ها"), ("keywords", "کلیدواژه‌ها")],
+        default="channels",
+    )
     mode = models.CharField("حالت", max_length=10, choices=Mode.choices, default=Mode.UPSERT)
     is_preview = models.BooleanField("پیش‌نمایش", default=False)
     status = models.CharField(
         "وضعیت", max_length=10, choices=Status.choices, default=Status.PENDING
     )
     progress = models.PositiveSmallIntegerField("پیشرفت (درصد)", default=0)
+
+    mapping = models.JSONField("نگاشت ستون‌ها", default=dict, blank=True)
+    source_spec = models.JSONField("مشخصات فایل", default=dict, blank=True)
+    mapping_name = models.CharField("نام قالب نگاشت", max_length=120, blank=True)
 
     total_rows = models.PositiveIntegerField("کل ردیف‌ها", default=0)
     created = models.PositiveIntegerField("کانال جدید", default=0)
@@ -59,3 +69,30 @@ class ImportJob(models.Model):
     @property
     def is_finished(self) -> bool:
         return self.status in {self.Status.DONE, self.Status.FAILED}
+
+
+class MappingTemplate(models.Model):
+    """A saved column mapping for files with the same (or similar) headers."""
+
+    name = models.CharField("نام قالب", max_length=120, unique=True)
+    data_type = models.CharField(
+        "نوع داده",
+        max_length=16,
+        choices=[("channels", "کانال‌ها"), ("keywords", "کلیدواژه‌ها")],
+        default="channels",
+    )
+    mapping = models.JSONField("نگاشت", default=dict)
+    headers = models.JSONField("هدرها", default=list, blank=True)
+    header_fingerprint = models.CharField(
+        "اثرانگشت هدرها", max_length=40, blank=True, db_index=True
+    )
+    created_at = models.DateTimeField("زمان ساخت", auto_now_add=True)
+    updated_at = models.DateTimeField("زمان ویرایش", auto_now=True)
+
+    class Meta:
+        verbose_name = "قالب نگاشت"
+        verbose_name_plural = "قالب‌های نگاشت"
+        ordering = ["-updated_at", "name"]
+
+    def __str__(self):
+        return self.name

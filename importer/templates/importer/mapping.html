@@ -1,0 +1,297 @@
+{% extends "base.html" %}
+{% load static importer_extras %}
+
+{% block content %}
+  {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+
+  <section class="panel mapping-head">
+    <div class="job-head">
+      <div>
+        <h2 class="panel-title">نگاشت ستون‌ها — {{ file_name }}</h2>
+        <p class="panel-text">
+          نوع داده: <strong>{{ data_type_label }}</strong> ·
+          {{ headers|length }} ستون شناسایی شد.
+          {% if selected_template %}
+            <span class="badge badge-auto">قالب پیشنهادی: {{ selected_template.name }}</span>
+            {% if template_similarity %}<span class="form-hint">(شباهت {{ template_similarity }}٪)</span>{% endif %}
+          {% endif %}
+        </p>
+      </div>
+      <a class="btn btn-secondary" href="{% url 'importer:index' %}">بازگشت</a>
+    </div>
+
+    <form method="get" action="{% url 'importer:mapping' %}" class="source-form">
+      <input type="hidden" name="file" value="{{ file_name }}">
+      <input type="hidden" name="type" value="{{ data_type }}">
+      <div class="form-row source-row">
+        {% if source.kind == 'csv' %}
+          <label class="field">
+            <span class="field-label">انکودینگ</span>
+            <select name="encoding">
+              {% for value in encodings %}
+                <option value="{{ value }}" {% if value == source.encoding %}selected{% endif %}>{{ value }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-label">جداکننده</span>
+            <select name="delimiter">
+              {% for value, label in delimiter_labels.items %}
+                <option value="{{ value }}" {% if value == source.delimiter %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+        {% else %}
+          <label class="field">
+            <span class="field-label">شیت</span>
+            <select name="sheet">
+              {% for name in sheet_names %}
+                <option value="{{ name }}" {% if name == source.sheet %}selected{% endif %}>{{ name }}</option>
+              {% endfor %}
+            </select>
+          </label>
+        {% endif %}
+        <label class="field">
+          <span class="field-label">ردیف عنوان</span>
+          <input type="number" name="header_row" min="1" value="{{ header_row }}">
+        </label>
+        <div class="field">
+          <span class="field-label">&nbsp;</span>
+          <button class="btn btn-secondary" type="submit">بازخوانی فایل</button>
+        </div>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2 class="panel-title">پیش‌نمایش ۱۰ ردیف اول</h2>
+    <div class="table-wrap table-scroll">
+      <table class="table preview-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            {% for header in headers %}<th dir="auto">{{ header }}</th>{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in preview_rows %}
+            <tr>
+              <td class="muted">{{ row.number }}</td>
+              {% for cell in row.cells %}<td dir="auto">{{ cell }}</td>{% endfor %}
+            </tr>
+          {% empty %}
+            <tr><td colspan="{{ headers|length|add:1 }}" class="muted">ردیف داده‌ای برای پیش‌نمایش نیست.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <form id="mapping-form" class="mapping-form" method="post" action="{% url 'importer:preview' %}">
+    {% csrf_token %}
+    <input type="hidden" name="file_name" value="{{ file_name }}">
+    <input type="hidden" name="data_type" value="{{ data_type }}">
+    <input type="hidden" name="mapping_json" id="mapping-json" value="">
+    <input type="hidden" name="blocks_json" id="blocks-json" value="{{ blocks_meta_json }}">
+    <input type="hidden" name="source_json" value="{{ source_json }}">
+
+    <section class="panel">
+      <div class="section-head">
+        <h2 class="panel-title">فیلدهای سیستم</h2>
+        <span class="form-hint">فیلدهای اجباری باید نگاشت شوند؛ بقیه اختیاری‌اند.</span>
+      </div>
+      <div class="table-wrap">
+        <table class="table mapping-table">
+          <thead>
+            <tr><th>فیلد سیستم</th><th>نوع</th><th>ستون فایل</th><th>وضعیت</th><th>اثر</th></tr>
+          </thead>
+          <tbody>
+            {% for spec in fields %}
+              <tr data-field-row="{{ spec.key }}">
+                <td><strong>{{ spec.label }}</strong></td>
+                <td>
+                  {% if spec.required %}
+                    <span class="badge badge-required">اجباری</span>
+                  {% else %}
+                    <span class="badge">اختیاری</span>
+                  {% endif %}
+                </td>
+                <td>
+                  <select name="map_{{ spec.key }}" data-field="{{ spec.key }}" class="field-select">
+                    <option value="">ندارم</option>
+                    {% for header in headers %}
+                      <option value="{{ header }}" {% if mapping.fields|get_item:spec.key == header %}selected{% endif %}>{{ header }}</option>
+                    {% endfor %}
+                  </select>
+                </td>
+                <td>
+                  <span class="badge field-status" data-status-for="{{ spec.key }}">{{ statuses|get_item:spec.key }}</span>
+                </td>
+                <td>
+                  {% if not spec.required %}
+                    <span class="field-effect" data-effect-for="{{ spec.key }}">{{ spec.effect }}</span>
+                  {% else %}
+                    <span class="muted">—</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="mapping-options">
+        {% if data_type == 'channels' %}
+          <label class="field">
+            <span class="field-label">واحد ستون درصد بازدید</span>
+            <select name="percent_unit" id="percent-unit">
+              {% for value, label in percent_units %}
+                <option value="{{ value }}" {% if value == percent_unit %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+            <span class="form-hint" id="percent-preview">
+              {% if percent_samples %}
+                نمونه مقادیر: {% for value in percent_samples %}<code dir="ltr">{{ value }}</code>{% if not forloop.last %}، {% endif %}{% endfor %}
+              {% else %}
+                ستون درصد بازدید نگاشت نشده است.
+              {% endif %}
+            </span>
+          </label>
+          <label class="field">
+            <span class="field-label">وضعیت پیش‌فرض (اگر ستون وضعیت نیست)</span>
+            <select name="status_default">
+              {% for value, label in status_defaults %}
+                <option value="{{ value }}" {% if value == status_default %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+        {% else %}
+          <label class="field">
+            <span class="field-label">نوع پیش‌فرض کلیدواژه (اگر نوع و امتیاز نیست)</span>
+            <select name="keyword_default_type">
+              {% for value, label in keyword_types %}
+                <option value="{{ value }}" {% if value == keyword_default_type %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+        {% endif %}
+      </div>
+    </section>
+
+    {% if data_type == 'channels' %}
+      <section class="panel">
+        <details class="post-blocks" {% if post_blocks %}open{% endif %}>
+          <summary class="section-head">
+            <span class="panel-title">پست‌ها</span>
+            <span class="count-chip">{{ post_blocks|length }} بلوک پست شناسایی شد</span>
+          </summary>
+          <p class="form-hint">
+            بلوک‌ها از روی عنوان ستون‌ها خودکار تشخیص داده شدند. هر بلوک را می‌توانید خاموش کنید یا
+            ستون‌هایش را دستی تغییر دهید. فایل بدون ستون پست هم مجاز است.
+          </p>
+          {% for block in post_blocks %}
+            <details class="post-block" data-block="{{ block.key }}">
+              <summary>
+                <strong>{{ block.label }}</strong>
+                <span class="badge">
+                  {% if block.kind == 'latest' %}آخر{% elif block.kind == 'older' %}قدیمی‌تر{% else %}دیگر{% endif %}
+                </span>
+                <span class="form-hint">موقعیت {{ block.position }}</span>
+              </summary>
+              <div class="post-block-body">
+                <label class="choice">
+                  <input type="checkbox" data-block-enabled="{{ block.key }}" {% if block.enabled %}checked{% endif %}>
+                  <span><strong>این بلوک فعال باشد</strong></span>
+                </label>
+                <div class="post-block-fields">
+                  {% for field_key, meta in post_fields.items %}
+                    <label class="field">
+                      <span class="field-label">{{ meta.label }}</span>
+                      <select name="post_{{ block.key }}_{{ field_key }}" data-post-field="{{ field_key }}" data-block="{{ block.key }}">
+                        <option value="">ندارم</option>
+                        {% for header in headers %}
+                          <option value="{{ header }}" {% if block.fields|get_item:field_key == header %}selected{% endif %}>{{ header }}</option>
+                        {% endfor %}
+                      </select>
+                    </label>
+                  {% endfor %}
+                </div>
+              </div>
+            </details>
+          {% empty %}
+            <p class="form-hint">هیچ ستون پستی در این فایل شناسایی نشد؛ ایمپورت بدون پست انجام می‌شود.</p>
+          {% endfor %}
+        </details>
+      </section>
+    {% endif %}
+
+    <section class="panel">
+      <h2 class="panel-title">اجرا</h2>
+      <div class="mapping-options">
+        <label class="field">
+          <span class="field-label">حالت ایمپورت</span>
+          <select name="mode" id="import-mode">
+            {% for value, label in modes %}
+              <option value="{{ value }}" {% if forloop.first %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">قالب نگاشت</span>
+          <select name="template" id="template-select">
+            <option value="">— بدون قالب —</option>
+            {% for template in templates %}
+              <option value="{{ template.pk }}" {% if selected_template and template.pk == selected_template.pk %}selected{% endif %}>{{ template.name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">ذخیره این نگاشت برای دفعات بعد</span>
+          <input type="text" name="template_name" maxlength="120" placeholder="مثلاً ساختار خروجی فعلی">
+        </label>
+        <label class="choice" id="save-template-choice">
+          <input type="checkbox" name="save_template" value="on">
+          <span><strong>این نگاشت را به‌عنوان قالب ذخیره کن</strong></span>
+        </label>
+      </div>
+
+      <label class="choice replace-confirm" id="replace-confirm" hidden>
+        <input type="checkbox" name="confirm" value="yes">
+        <span>
+          <strong>حذف همه را تأیید می‌کنم</strong>
+          <small>قبل از حذف، نسخه پشتیبان ساخته می‌شود.</small>
+        </span>
+      </label>
+
+      <div id="mapping-missing" class="alert alert-warning" {% if can_start %}hidden{% endif %}>
+        {% if missing %}
+          فیلدهای اجباری نگاشت نشده‌اند: {{ missing|join:"، " }}
+        {% else %}
+          فیلدهای اجباری نگاشت نشده‌اند.
+        {% endif %}
+      </div>
+
+      <div class="form-actions">
+        <button class="btn btn-secondary" type="submit" formaction="{% url 'importer:preview' %}" id="preview-btn">پیش‌نمایش (بدون تغییر)</button>
+        <button class="btn" type="submit" formaction="{% url 'importer:start' %}" id="start-btn" {% if not can_start %}disabled{% endif %}>شروع ایمپورت</button>
+        <span class="form-hint" id="mapping-status-hint">
+          {% if can_start %}همه فیلدهای اجباری نگاشت شده‌اند.{% else %}تا کامل‌شدن نگاشت اجباری، شروع غیرفعال است.{% endif %}
+        </span>
+      </div>
+    </section>
+  </form>
+
+  {{ mapping|json_script:"mapping-data" }}
+  {{ headers|json_script:"headers-data" }}
+  {{ preview_rows|json_script:"preview-data" }}
+  {{ percent_samples|json_script:"percent-data" }}
+  {{ post_blocks|json_script:"blocks-data" }}
+  {{ statuses|json_script:"statuses-data" }}
+  {{ required_keys|json_script:"required-data" }}
+  {{ auto_fields|json_script:"auto-data" }}
+  {{ can_start|json_script:"can-start-data" }}
+{% endblock %}
+
+{% block scripts %}
+  <script src="{% static 'js/importer.js' %}" defer></script>
+{% endblock %}

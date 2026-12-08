@@ -202,5 +202,22 @@
     });
   }
 
+  // --- Posts: show the first two and expand the rest without a refresh -------
+  var morePosts = document.getElementById("more-posts");
+  var toggleMore = document.getElementById("toggle-more-posts");
+  if (morePosts && toggleMore) {
+    toggleMore.addEventListener("click", function () {
+      var expanded = !morePosts.hidden;
+      morePosts.hidden = expanded;
+      toggleMore.textContent = expanded
+        ? toggleMore.getAttribute("data-more-label")
+        : toggleMore.getAttribute("data-close-label");
+      toggleMore.setAttribute("aria-expanded", expanded ? "false" : "true");
+      if (!expanded) {
+        applyNumberFormatting(morePosts);
+      }
+    });
+  }
+
   applyNumberFormatting(document);
 })();

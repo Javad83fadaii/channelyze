@@ -214,24 +214,38 @@ class FileHandlingTests(ImportTestBase):
 
     def test_missing_required_column_raises_clear_error(self):
         rows = [make_row()]
-        fieldnames = [name for name in self.header if name != "بیو"]
+        fieldnames = [name for name in self.header if name != "تعداد اعضا"]
         path = write_csv(Path(self._tmp.name) / "missing.csv", rows, fieldnames)
 
         with self.assertRaises(ImportValidationError) as caught:
             import_channels(path)
         message = str(caught.exception)
-        self.assertIn("بیو", message)
+        self.assertIn("تعداد اعضا", message)
         self.assertIn("ستون", message)
         self.assertEqual(Channel.objects.count(), 0)
 
-    def test_missing_post_block_column_is_reported(self):
-        rows = [make_row()]
+    def test_missing_optional_bio_column_is_allowed(self):
+        rows = [make_row(**{"شناسه کانال": "no_bio"})]
+        fieldnames = [name for name in self.header if name != "بیو"]
+        path = write_csv(Path(self._tmp.name) / "no_bio.csv", rows, fieldnames)
+
+        report = import_channels(path)
+
+        self.assertEqual(report.created, 1)
+        channel = Channel.objects.get(channel_id="no_bio")
+        self.assertEqual(channel.bio, "")
+
+    def test_missing_post_column_is_allowed(self):
+        rows = [make_row(**{"شناسه کانال": "no_post_col"})]
         fieldnames = [name for name in self.header if name != "پست آخر 2 بازدید"]
         path = write_csv(Path(self._tmp.name) / "missing_post.csv", rows, fieldnames)
 
-        with self.assertRaises(ImportValidationError) as caught:
-            import_channels(path)
-        self.assertIn("پست آخر 2 بازدید", str(caught.exception))
+        report = import_channels(path)
+
+        self.assertEqual(report.created, 1)
+        self.assertTrue(Channel.objects.filter(channel_id="no_post_col").exists())
+        # Other post blocks are still imported.
+        self.assertGreater(report.posts_created, 0)
 
     def test_persian_digits_at_sign_and_empty_numbers(self):
         header, _ = load_template()
@@ -288,7 +302,7 @@ class FileHandlingTests(ImportTestBase):
         self.assertIn("عدد نامعتبر", content)
         self.assertIn("broken_one", content)
 
-    def test_bad_datetime_rejects_the_row(self):
+    def test_bad_datetime_is_left_empty_and_counted(self):
         header, _ = load_template()
         row = make_row(
             **{"شناسه کانال": "bad_time", "زمان استخراج": "دیروز صبح"}
@@ -297,9 +311,10 @@ class FileHandlingTests(ImportTestBase):
 
         report = import_channels(path)
 
-        self.assertEqual(report.rejected, 1)
-        self.assertEqual(Channel.objects.count(), 0)
-        self.assertIn("زمان نامعتبر", report.rejected_samples[0]["reason"])
+        self.assertEqual(report.rejected, 0)
+        self.assertEqual(report.invalid_dates, 1)
+        channel = Channel.objects.get(channel_id="bad_time")
+        self.assertIsNone(channel.extracted_at)
 
     def test_duplicate_channel_id_inside_file(self):
         header, _ = load_template()

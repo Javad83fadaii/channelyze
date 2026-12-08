@@ -110,6 +110,20 @@
     });
   }
 
+  function syncKeywordType(row, payload) {
+    var select = row.querySelector('[data-action="keyword-type"]');
+    if (!select || !payload || !payload.type) return;
+    var option = select.querySelector('option[value="' + payload.type + '"]');
+    if (!option) {
+      option = document.createElement("option");
+      option.value = payload.type;
+      option.textContent = payload.type_label || "سفارشی";
+      option.disabled = payload.type === "custom";
+      select.appendChild(option);
+    }
+    select.value = payload.type;
+  }
+
   function applyAdvanced() {
     workspace.classList.toggle("is-advanced", advanced);
     document.querySelectorAll(".kw-table").forEach(function (table) {
@@ -627,6 +641,18 @@
         var typed = await request("POST", url(cfg.typeUrlTemplate, row.dataset.keywordId), { strength: trigger.value });
         applyCounts(typed.counts);
         toast("نوع کلیدواژه تغییر کرد.");
+      } else if (action === "keyword-score" && row) {
+        var scoreBody = {};
+        scoreBody[trigger.dataset.field] = trigger.value;
+        var scored = await request("POST", url(cfg.scoresUrlTemplate, row.dataset.keywordId), scoreBody);
+        syncKeywordType(row, scored);
+        applyCounts(scored.counts);
+        toast("امتیاز کلیدواژه ذخیره شد.");
+      } else if (action === "keyword-mode" && row) {
+        var moded = await request("POST", url(cfg.scoresUrlTemplate, row.dataset.keywordId), { match_mode: trigger.value });
+        syncKeywordType(row, moded);
+        applyCounts(moded.counts);
+        toast("حالت تطبیق ذخیره شد.");
       } else if (action === "keyword-toggle" && row) {
         var toggled = await request("POST", url(cfg.toggleUrlTemplate, row.dataset.keywordId));
         row.classList.toggle("is-inactive", !toggled.is_active);

@@ -1,19 +1,18 @@
-"""Streaming CSV import for channels and posts.
+"""Streaming, mapping-driven import for channels and posts.
 
-The service is UI independent: the management command, the background jobs and
-the panel views all call :func:`import_channels`. The file is streamed row by
-row and written in batches of ``BATCH_SIZE`` channels, so a 300 MB CSV never
-lands in memory as a whole.
+The writer is independent from the file format: it receives headers plus an
+iterator of rows from :mod:`importer.readers`, and a mapping produced by
+:mod:`importer.mapping`.  CSV and Excel therefore share exactly the same
+validation, conversion and upsert logic.
 
 Modes
 -----
-``upsert`` (default)
+``upsert``
     Existing channels are updated in place. When the stored ``extracted_at``
     is newer than the incoming row, the row is skipped (``skipped_older``).
 ``replace``
     The database is backed up, manual category links are snapshotted, all
-    channels are deleted and the file is imported again. Manual links are
-    restored afterwards for channels that exist again.
+    channels are deleted and the file is imported again.
 """
 
 from __future__ import annotations
@@ -22,24 +21,38 @@ import csv
 import io
 import json
 import math
-import shutil
-import sqlite3
 import threading
 import time
 from collections import Counter
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone as dt_timezone
+from datetime import date, datetime, timedelta, timezone as dt_timezone
 from pathlib import Path
 from typing import Callable
 
 from django.conf import settings
-from django.db import DatabaseError, connection, transaction
+from django.db import transaction
 from django.utils import timezone
 
+from channels.availability import invalidate_availability
 from channels.models import Channel, Post
 from categories.models import Category, ChannelCategory
 from core.text import normalize_fa
+
+from .backups import check_disk_space, create_backup
+from .field_specs import (
+    DATA_CHANNELS,
+    all_expected_headers,
+    missing_required,
+)
+from .mapping import build_mapping, guess_percent_unit, sanitize_mapping
+from .readers import (
+    ReaderError,
+    describe,
+    headers_of,
+    iter_rows,
+)
+from . import readers as _readers
 
 BATCH_SIZE = 1000
 SAMPLE_LIMIT = 10
@@ -56,15 +69,7 @@ POST_BLOCKS = {
 REQUIRED_COLUMNS = [
     "شناسه کانال",
     "نام کانال",
-    "بیو",
     "تعداد اعضا",
-    "درصد بازدید",
-    "وضعیت",
-] + [
-    f"{prefix} {number} {column}"
-    for prefix in POST_BLOCKS
-    for number in (1, 2, 3)
-    for column in POST_COLUMNS
 ]
 
 CHANNEL_WRITE_FIELDS = [
@@ -89,8 +94,8 @@ _STATUS_MAP = {
     "موجود نیست": Channel.Status.NOT_FOUND,
 }
 
-_TRUE_VALUES = {"بله", "بلی", "آری", "درست", "true", "1", "yes", "y"}
-_FALSE_VALUES = {"خیر", "نه", "false", "0", "no", "n"}
+_TRUE_VALUES = {"بله", "بلی", "آری", "درست", "true", "1", "yes", "y", "on"}
+_FALSE_VALUES = {"خیر", "نه", "false", "0", "no", "n", "off"}
 
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 _TEHRAN = dt_timezone(timedelta(hours=3, minutes=30))
@@ -100,7 +105,7 @@ ProgressCallback = Callable[["ImportReport", int, int], None]
 
 
 class ImportValidationError(Exception):
-    """Fatal problem with the file or its header (message is Persian)."""
+    """Fatal problem with the file or its mapping (message is Persian)."""
 
 
 class ImportBusyError(Exception):
@@ -116,6 +121,7 @@ class ImportReport:
     path: str
     mode: str
     dry_run: bool
+    data_type: str = DATA_CHANNELS
     total_rows: int = 0
     created: int = 0
     updated: int = 0
@@ -125,6 +131,11 @@ class ImportReport:
     warnings: int = 0
     unknown_status: int = 0
     unknown_forward: int = 0
+    invalid_dates: int = 0
+    view_percent_computed: int = 0
+    auto_post_ids: int = 0
+    posts_capped: int = 0
+    posts_over_cap: int = 0
     manual_total: int = 0
     manual_restored: int = 0
     manual_missing: int = 0
@@ -135,12 +146,15 @@ class ImportReport:
     database_backup: str = ""
     manual_backup: str = ""
     elapsed: float = 0.0
+    mapping: dict = field(default_factory=dict)
+    post_blocks: int = 0
 
     def to_dict(self) -> dict:
         return {
             "path": self.path,
             "mode": self.mode,
             "dry_run": self.dry_run,
+            "data_type": self.data_type,
             "total_rows": self.total_rows,
             "created": self.created,
             "updated": self.updated,
@@ -150,6 +164,11 @@ class ImportReport:
             "warnings": self.warnings,
             "unknown_status": self.unknown_status,
             "unknown_forward": self.unknown_forward,
+            "invalid_dates": self.invalid_dates,
+            "view_percent_computed": self.view_percent_computed,
+            "auto_post_ids": self.auto_post_ids,
+            "posts_capped": self.posts_capped,
+            "posts_over_cap": self.posts_over_cap,
             "manual_total": self.manual_total,
             "manual_restored": self.manual_restored,
             "manual_missing": self.manual_missing,
@@ -160,6 +179,8 @@ class ImportReport:
             "database_backup": self.database_backup,
             "manual_backup": self.manual_backup,
             "elapsed": round(self.elapsed, 3),
+            "mapping": self.mapping,
+            "post_blocks": self.post_blocks,
         }
 
 
@@ -179,6 +200,27 @@ class _RowData:
     name_norm: str
     bio_norm: str
     posts: list[dict] = field(default_factory=list)
+    view_percent_computed: bool = False
+
+
+@dataclass
+class _PreparedBlock:
+    key: str
+    label: str
+    kind: str
+    position: int
+    enabled: bool
+    fields: dict[str, int]
+
+
+@dataclass
+class _PreparedMapping:
+    headers: list[str]
+    fields: dict[str, int]
+    blocks: list[_PreparedBlock]
+    percent_unit: str
+    status_default: str
+    raw: dict
 
 
 # --- Public API -------------------------------------------------------------
@@ -190,15 +232,20 @@ def import_channels(
     mode: str = "upsert",
     dry_run: bool = False,
     progress: ProgressCallback | None = None,
+    mapping: dict | None = None,
+    source: dict | None = None,
+    data_type: str = DATA_CHANNELS,
 ) -> ImportReport:
-    """Import a channel CSV and return a report. A dry-run writes nothing."""
+    """Import a channel file and return a report. A dry-run writes nothing."""
     if mode not in {"upsert", "replace"}:
         raise ImportValidationError("حالت ایمپورت نامعتبر است؛ فقط upsert یا replace مجاز است.")
     path = Path(path)
     if not path.is_file():
         raise ImportValidationError(f"فایل پیدا نشد: {path}")
 
-    report = ImportReport(path=str(path), mode=mode, dry_run=dry_run)
+    report = ImportReport(
+        path=str(path), mode=mode, dry_run=dry_run, data_type=data_type
+    )
     started = time.perf_counter()
 
     if not _IMPORT_LOCK.acquire(blocking=False):
@@ -207,81 +254,236 @@ def import_channels(
     error_log = _ErrorLog(enabled=not dry_run)
     total_bytes = path.stat().st_size
     manual_entries: list[dict] = []
+    _readers.FIELD_SIZE_LIMIT = FIELD_SIZE_LIMIT
     try:
         try:
-            with _open_reader(path) as (reader, raw):
-                _validate_header(reader.fieldnames)
-                _safe_progress(progress, report, 0, total_bytes)
+            info = describe(
+                path,
+                encoding=(source or {}).get("encoding", ""),
+                delimiter=(source or {}).get("delimiter", ""),
+                sheet=(source or {}).get("sheet", ""),
+                header_row=(source or {}).get("header_row", 1),
+                expected_headers=all_expected_headers(DATA_CHANNELS),
+            )
+            headers = headers_of(info)
+            resolved = _resolve_mapping(headers, mapping, info.preview)
+            report.mapping = resolved
+            prepared = _prepare_mapping(headers, resolved)
+            report.post_blocks = len(prepared.blocks)
+            _safe_progress(progress, report, 0, total_bytes)
 
-                if mode == "replace":
-                    if dry_run:
-                        report.manual_total = ChannelCategory.objects.filter(
-                            source_type=ChannelCategory.SourceType.MANUAL
-                        ).count()
-                    else:
-                        report.database_backup = _backup_database()
-                        manual_entries, report.manual_backup = _snapshot_manual_categories()
-                        report.manual_total = len(manual_entries)
-                        _delete_all_channels()
+            if mode == "replace":
+                if dry_run:
+                    report.manual_total = ChannelCategory.objects.filter(
+                        source_type=ChannelCategory.SourceType.MANUAL
+                    ).count()
+                else:
+                    ok, message = check_disk_space(path)
+                    if not ok:
+                        raise ImportValidationError(message)
+                    report.database_backup = _backup_database()
+                    manual_entries, report.manual_backup = _snapshot_manual_categories()
+                    report.manual_total = len(manual_entries)
+                    _delete_all_channels()
 
-                _run(reader, raw, report, mode, dry_run, progress, total_bytes, error_log)
+            _run(
+                path,
+                source or info.to_source(),
+                prepared,
+                report,
+                mode,
+                dry_run,
+                progress,
+                total_bytes,
+                error_log,
+                total_estimate=_estimate_rows(info, total_bytes),
+            )
 
-                if mode == "replace" and not dry_run:
-                    report.manual_restored, report.manual_missing = _restore_manual_categories(
-                        manual_entries
-                    )
+            if mode == "replace" and not dry_run:
+                report.manual_restored, report.manual_missing = _restore_manual_categories(
+                    manual_entries
+                )
+        except ReaderError as exc:
+            raise ImportValidationError(str(exc)) from exc
         except (csv.Error, UnicodeDecodeError) as exc:
-            # A malformed file must reach the UI/command as a clear Persian
-            # error, not as a raw csv/decoding exception.
             raise ImportValidationError(f"خطا در خواندن فایل CSV: {exc}") from exc
     finally:
         _IMPORT_LOCK.release()
         report.errors_file = error_log.close()
         report.elapsed = time.perf_counter() - started
 
+    if not dry_run:
+        invalidate_availability()
     _safe_progress(progress, report, total_bytes, total_bytes)
     return report
+
+
+def build_channel_mapping(
+    path: str | Path,
+    *,
+    source: dict | None = None,
+    mapping: dict | None = None,
+) -> tuple[dict, list[str], dict]:
+    """Return ``(mapping, headers, info)`` for the mapping page or a command."""
+    info = describe(
+        Path(path),
+        encoding=(source or {}).get("encoding", ""),
+        delimiter=(source or {}).get("delimiter", ""),
+        sheet=(source or {}).get("sheet", ""),
+        header_row=(source or {}).get("header_row", 1),
+        expected_headers=all_expected_headers(DATA_CHANNELS),
+    )
+    headers = headers_of(info)
+    resolved = _resolve_mapping(headers, mapping, info.preview)
+    return resolved, headers, info.to_source()
+
+
+# --- Mapping preparation ----------------------------------------------------
+
+
+def _resolve_mapping(headers: list[str], mapping: dict | None, preview) -> dict:
+    if mapping:
+        resolved = sanitize_mapping(mapping, headers, DATA_CHANNELS)
+    else:
+        resolved = build_mapping(headers, DATA_CHANNELS)
+    if resolved.get("percent_unit", "auto") == "auto":
+        column = (resolved.get("fields") or {}).get("view_percent")
+        values = []
+        if column:
+            try:
+                index = headers.index(column)
+            except ValueError:
+                index = -1
+            if index >= 0:
+                values = [row[index] for _number, row in preview if index < len(row)]
+        resolved["percent_unit"] = guess_percent_unit(values)
+    missing = missing_required(resolved, DATA_CHANNELS)
+    if missing:
+        raise ImportValidationError(
+            "ستون‌های ضروری نگاشت نشده‌اند: " + "، ".join(missing)
+        )
+    return resolved
+
+
+def _prepare_mapping(headers: list[str], mapping: dict) -> _PreparedMapping:
+    index_by_header: dict[str, int] = {}
+    for index, header in enumerate(headers):
+        index_by_header.setdefault(header, index)
+
+    fields: dict[str, int] = {}
+    for key, header in (mapping.get("fields") or {}).items():
+        if header in index_by_header:
+            fields[key] = index_by_header[header]
+
+    blocks: list[_PreparedBlock] = []
+    for block in mapping.get("post_blocks") or []:
+        block_fields = {}
+        for key, header in (block.get("fields") or {}).items():
+            if header in index_by_header:
+                block_fields[key] = index_by_header[header]
+        if not block_fields:
+            continue
+        blocks.append(
+            _PreparedBlock(
+                key=str(block.get("key") or f"{block.get('kind')}:{block.get('position')}"),
+                label=str(block.get("label") or block.get("group") or "پست"),
+                kind=str(block.get("kind") or "other"),
+                position=int(block.get("position") or 1),
+                enabled=bool(block.get("enabled", True)),
+                fields=block_fields,
+            )
+        )
+
+    percent_unit = mapping.get("percent_unit", "percent")
+    if percent_unit not in {"percent", "ratio"}:
+        percent_unit = "percent"
+    status_default = mapping.get("status_default") or Channel.Status.COMPLETE.value
+    if status_default not in Channel.Status.values:
+        status_default = Channel.Status.COMPLETE.value
+    return _PreparedMapping(
+        headers=headers,
+        fields=fields,
+        blocks=blocks,
+        percent_unit=percent_unit,
+        status_default=status_default,
+        raw=mapping,
+    )
 
 
 # --- Streaming loop ---------------------------------------------------------
 
 
-def _run(reader, raw, report, mode, dry_run, progress, total_bytes, error_log) -> None:
+def _run(
+    path: Path,
+    source: dict,
+    prepared: _PreparedMapping,
+    report,
+    mode,
+    dry_run,
+    progress,
+    total_bytes,
+    error_log,
+    total_estimate: int = 0,
+) -> None:
     seen_ids: set[str] = set()
     chunk: list[tuple[int, _RowData]] = []
-    row_number = 0
+    rows = iter_rows(
+        path,
+        encoding=source.get("encoding", ""),
+        delimiter=source.get("delimiter", ""),
+        sheet=source.get("sheet", ""),
+        header_row=source.get("header_row", 1),
+    )
+    try:
+        for row_number, row in rows:
+            if not row or not any(_text(value) for value in row):
+                continue
+            report.total_rows += 1
+            try:
+                data = _clean_row(row, row_number, report, error_log, prepared)
+            except _RowError as exc:
+                raw_id = _text(_cell(row, prepared.fields.get("channel_id")))
+                _reject(report, error_log, row_number, raw_id, str(exc))
+                continue
 
-    for row in reader:
-        row_number += 1
-        if not row:
-            continue
-        report.total_rows += 1
-        try:
-            data = _clean_row(row, row_number, report, error_log)
-        except _RowError as exc:
-            _reject(report, error_log, row_number, _cell(row, "شناسه کانال"), str(exc))
-            continue
+            if data.channel_id in seen_ids:
+                _reject(
+                    report,
+                    error_log,
+                    row_number,
+                    data.channel_id,
+                    "شناسه کانال تکراری در همین فایل؛ ردیف دوم نادیده گرفته شد.",
+                )
+                continue
+            seen_ids.add(data.channel_id)
+            chunk.append((row_number, data))
 
-        if data.channel_id in seen_ids:
-            _reject(
-                report,
-                error_log,
-                row_number,
-                data.channel_id,
-                "شناسه کانال تکراری در همین فایل؛ ردیف دوم نادیده گرفته شد.",
-            )
-            continue
-        seen_ids.add(data.channel_id)
-        chunk.append((row_number, data))
+            if len(chunk) >= BATCH_SIZE:
+                _process_chunk(chunk, report, mode, dry_run)
+                chunk = []
+                _safe_progress(
+                    progress, report, report.total_rows, total_estimate
+                )
 
-        if len(chunk) >= BATCH_SIZE:
+        if chunk:
             _process_chunk(chunk, report, mode, dry_run)
-            chunk = []
-            _safe_progress(progress, report, raw.tell(), total_bytes)
+    finally:
+        rows.close()
 
-    if chunk:
-        _process_chunk(chunk, report, mode, dry_run)
-        _safe_progress(progress, report, raw.tell(), total_bytes)
+
+def _estimate_rows(info, total_bytes: int) -> int:
+    """Approximate row count for progress (exact for XLSX, sampled for CSV)."""
+    if getattr(info, "total_rows", None):
+        return int(info.total_rows)
+    preview = getattr(info, "preview", None) or []
+    if not preview or not total_bytes:
+        return 0
+    sizes = []
+    for _number, row in preview[:20]:
+        text = ",".join(_text(value) for value in row)
+        sizes.append(len(text.encode("utf-8")) + 1)
+    average = sum(sizes) / len(sizes) if sizes else 0
+    return max(1, int(total_bytes / average)) if average else 0
 
 
 def _process_chunk(chunk, report, mode, dry_run) -> None:
@@ -324,8 +526,6 @@ def _write_chunk(chunk, report) -> None:
         return
 
     with transaction.atomic():
-        # One multi-row upsert per batch is far faster than bulk_update's
-        # CASE expression on SQLite (≈10x on the 20k-row benchmark).
         payload = [_channel_from(data) for data, _ in to_write]
         Channel.objects.bulk_create(
             payload,
@@ -357,6 +557,7 @@ def _write_chunk(chunk, report) -> None:
                         published_at=item["published_at"],
                         is_forwarded=item["is_forwarded"],
                         kind=item["kind"],
+                        position=item["position"],
                     )
                 )
         Post.objects.bulk_create(posts, batch_size=FETCH_CHUNK)
@@ -366,8 +567,8 @@ def _write_chunk(chunk, report) -> None:
 # --- Row parsing ------------------------------------------------------------
 
 
-def _clean_row(row, row_number, report, error_log) -> _RowData:
-    raw_id = _cell(row, "شناسه کانال")
+def _clean_row(row, row_number, report, error_log, prepared: _PreparedMapping) -> _RowData:
+    raw_id = _text(_cell(row, prepared.fields.get("channel_id")))
     channel_id = raw_id.strip()
     while channel_id.startswith("@"):
         channel_id = channel_id[1:].strip()
@@ -376,24 +577,60 @@ def _clean_row(row, row_number, report, error_log) -> _RowData:
     if len(channel_id) > Channel._meta.get_field("channel_id").max_length:
         raise _RowError(f"شناسه کانال بلندتر از حد مجاز است: {channel_id[:80]!r}")
 
-    name = _cell(row, "نام کانال").strip()
+    name = _text(_cell(row, prepared.fields.get("name"))).strip()
     if len(name) > 255:
         _warn(report, error_log, row_number, channel_id, "نام کانال کوتاه شد (بیش از ۲۵۵ نویسه).")
         name = name[:255]
 
-    members = _parse_int(_cell(row, "تعداد اعضا"), "تعداد اعضا")
+    members = _parse_int_any(
+        _cell(row, prepared.fields.get("members")), "تعداد اعضا"
+    )
     if members is not None and members < 0:
         raise _RowError("تعداد اعضا منفی است.")
 
-    view_rate = _parse_float(_cell(row, "نرخ بازدید"), "نرخ بازدید")
-    view_percent = _parse_float(_cell(row, "درصد بازدید"), "درصد بازدید")
-    avg_views = _parse_float(_cell(row, "میانگین بازدید سه پست قدیمی"), "میانگین بازدید سه پست قدیمی")
+    view_rate = _parse_float_any(
+        _cell(row, prepared.fields.get("view_rate")), "نرخ بازدید"
+    )
+    view_percent = _parse_float_any(
+        _cell(row, prepared.fields.get("view_percent")), "درصد بازدید"
+    )
+    avg_views = _parse_float_any(
+        _cell(row, prepared.fields.get("avg_views_old")),
+        "میانگین بازدید سه پست قدیمی",
+    )
 
-    bio = _cell(row, "بیو")
-    status = _parse_status(_cell(row, "وضعیت"), report)
-    extracted_at = _parse_datetime(_cell(row, "زمان استخراج"), "زمان استخراج")
-    result_type = _cell(row, "نوع نتیجه")[:64]
-    note = _cell(row, "توضیحات")
+    computed = False
+    if view_percent is not None and prepared.percent_unit == "ratio":
+        view_percent = view_percent * 100.0
+    if view_percent is None and avg_views is not None and members:
+        view_percent = avg_views * 100.0 / members
+        computed = True
+        report.view_percent_computed += 1
+    if view_rate is None and avg_views is not None and members:
+        view_rate = avg_views / members
+    elif view_rate is None and view_percent is not None:
+        view_rate = view_percent / 100.0
+
+    bio = _text(_cell(row, prepared.fields.get("bio")))
+    if "status" in prepared.fields:
+        status = _parse_status(_cell(row, prepared.fields.get("status")), report)
+    else:
+        status = prepared.status_default
+
+    extracted_at = _parse_datetime_lenient(
+        _cell(row, prepared.fields.get("extracted_at")),
+        "زمان استخراج",
+        report,
+        error_log,
+        row_number,
+        channel_id,
+    )
+    result_type = _text(_cell(row, prepared.fields.get("result_type")))[:64]
+    note = _text(_cell(row, prepared.fields.get("note")))
+
+    posts = _parse_posts(
+        row, row_number, report, error_log, channel_id, prepared
+    )
 
     return _RowData(
         channel_id=channel_id,
@@ -409,80 +646,125 @@ def _clean_row(row, row_number, report, error_log) -> _RowData:
         note=note,
         name_norm=normalize_fa(name),
         bio_norm=normalize_fa(bio),
-        posts=_parse_posts(row, row_number, report, error_log, channel_id),
+        posts=posts,
+        view_percent_computed=computed,
     )
 
 
-def _parse_posts(row, row_number, report, error_log, channel_id) -> list[dict]:
+def _parse_posts(row, row_number, report, error_log, channel_id, prepared) -> list[dict]:
     posts: list[dict] = []
-    for prefix, kind in POST_BLOCKS.items():
-        used_ids: set[str] = set()
-        for number in (1, 2, 3):
-            post_id = _cell(row, f"{prefix} {number} شناسه").strip()
-            text = _cell(row, f"{prefix} {number} متن")
-            views_raw = _cell(row, f"{prefix} {number} بازدید")
-            time_raw = _cell(row, f"{prefix} {number} زمان انتشار")
-            forward_raw = _cell(row, f"{prefix} {number} فورواردی")
+    used: set[tuple[str, str]] = set()
+    cap = int(getattr(settings, "IMPORT_MAX_POSTS_PER_CHANNEL", 50) or 50)
+    capped = False
 
-            if not post_id:
-                if text or views_raw or time_raw or forward_raw:
-                    _warn(
-                        report,
-                        error_log,
-                        row_number,
-                        channel_id,
-                        f"{prefix} {number}: پست بدون شناسه نادیده گرفته شد.",
-                    )
-                continue
-            if len(post_id) > Post._meta.get_field("post_id").max_length:
-                _warn(
-                    report,
-                    error_log,
-                    row_number,
-                    channel_id,
-                    f"{prefix} {number}: شناسه پست بلندتر از حد مجاز؛ پست نادیده گرفته شد.",
-                )
-                continue
-            if post_id in used_ids:
-                _warn(
-                    report,
-                    error_log,
-                    row_number,
-                    channel_id,
-                    f"{prefix} {number}: شناسه پست تکراری در همین بلوک؛ پست تکراری نادیده گرفته شد.",
-                )
-                continue
-            used_ids.add(post_id)
+    for block in prepared.blocks:
+        if not block.enabled:
+            continue
+        post_id = _text(_cell(row, block.fields.get("id"))).strip()
+        text = _text(_cell(row, block.fields.get("text")))
+        views_raw = _cell(row, block.fields.get("views"))
+        time_raw = _cell(row, block.fields.get("published_at"))
+        forward_raw = _cell(row, block.fields.get("forwarded"))
 
-            views = _parse_int(views_raw, f"{prefix} {number} بازدید") or 0
-            if views < 0:
-                raise _RowError(f"بازدید منفی در {prefix} {number}.")
-            posts.append(
-                {
-                    "post_id": post_id,
-                    "text": text,
-                    "text_norm": normalize_fa(text),
-                    "views": views,
-                    "published_at": _parse_datetime(
-                        time_raw, f"{prefix} {number} زمان انتشار"
-                    ),
-                    "is_forwarded": _parse_bool(forward_raw, report),
-                    "kind": kind,
-                }
+        if not any(
+            (
+                post_id,
+                text,
+                _text(views_raw),
+                _text(time_raw),
+                _text(forward_raw),
             )
+        ):
+            continue
+
+        if not post_id:
+            post_id = f"auto-{block.key}"[:64]
+            report.auto_post_ids += 1
+        if len(post_id) > Post._meta.get_field("post_id").max_length:
+            _warn(
+                report,
+                error_log,
+                row_number,
+                channel_id,
+                f"{block.label}: شناسه پست بلندتر از حد مجاز؛ پست نادیده گرفته شد.",
+            )
+            continue
+
+        key = (post_id, block.kind)
+        if key in used:
+            _warn(
+                report,
+                error_log,
+                row_number,
+                channel_id,
+                f"{block.label}: شناسه پست تکراری در همین گروه؛ پست تکراری نادیده گرفته شد.",
+            )
+            continue
+        used.add(key)
+
+        if len(posts) >= cap:
+            report.posts_capped += 1
+            report.posts_over_cap += 1
+            capped = True
+            continue
+
+        views = _parse_int_any(views_raw, f"{block.label} بازدید") or 0
+        if views < 0:
+            _warn(
+                report,
+                error_log,
+                row_number,
+                channel_id,
+                f"{block.label}: بازدید منفی بود و صفر ثبت شد.",
+            )
+            views = 0
+        published = _parse_datetime_lenient(
+            time_raw,
+            f"{block.label} زمان انتشار",
+            report,
+            error_log,
+            row_number,
+            channel_id,
+        )
+        posts.append(
+            {
+                "post_id": post_id,
+                "text": text,
+                "text_norm": normalize_fa(text),
+                "views": views,
+                "published_at": published,
+                "is_forwarded": _parse_bool_any(forward_raw, report),
+                "kind": block.kind,
+                "position": block.position,
+            }
+        )
+
+    if capped:
+        _warn(
+            report,
+            error_log,
+            row_number,
+            channel_id,
+            f"بیش از سقف {cap} پست در این ردیف بود؛ پست‌های اضافه نادیده گرفته شدند.",
+        )
     return posts
 
 
-def _parse_status(raw: str, report: ImportReport) -> str:
-    code = _STATUS_MAP.get(normalize_fa(raw))
+def _parse_status(raw, report: ImportReport) -> str:
+    text = _text(raw)
+    code = _STATUS_MAP.get(normalize_fa(text))
     if code is None:
         report.unknown_status += 1
         return Channel.Status.NO_DATA.value
     return code.value
 
 
-def _parse_bool(raw: str, report: ImportReport) -> bool:
-    key = normalize_fa(raw)
+def _parse_bool_any(raw, report: ImportReport) -> bool:
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+        return bool(raw)
+    key = normalize_fa(_text(raw))
     if key in _TRUE_VALUES:
         return True
     if not key or key in _FALSE_VALUES:
@@ -491,8 +773,18 @@ def _parse_bool(raw: str, report: ImportReport) -> bool:
     return False
 
 
-def _parse_number(raw: str) -> str | None:
-    value = (raw or "").strip()
+def _parse_number(raw) -> str | None:
+    if raw is None:
+        return None
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, int):
+        return str(raw)
+    if isinstance(raw, float):
+        if not math.isfinite(raw):
+            return None
+        return _float_text(raw)
+    value = str(raw).strip()
     if not value:
         return None
     value = value.translate(_DIGITS)
@@ -532,7 +824,31 @@ def _parse_float(raw: str, label: str) -> float | None:
     return number
 
 
+def _parse_int_any(raw, label: str) -> int | None:
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, int):
+        return raw
+    if isinstance(raw, float):
+        if not math.isfinite(raw) or not raw.is_integer():
+            raise _RowError(f"عدد نامعتبر در «{label}»: {raw!r}")
+        return int(raw)
+    return _parse_int(_text(raw), label)
+
+
+def _parse_float_any(raw, label: str) -> float | None:
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, (int, float)):
+        number = float(raw)
+        if not math.isfinite(number):
+            raise _RowError(f"عدد نامعتبر در «{label}»: {raw!r}")
+        return number
+    return _parse_float(_text(raw), label)
+
+
 def _parse_datetime(raw: str, label: str) -> datetime | None:
+    """Strict parser kept for callers that expect an exception."""
     value = (raw or "").strip()
     if not value:
         return None
@@ -541,6 +857,45 @@ def _parse_datetime(raw: str, label: str) -> datetime | None:
         parsed = datetime.fromisoformat(value)
     except ValueError:
         raise _RowError(f"زمان نامعتبر در «{label}»: {raw!r}") from None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=_TEHRAN)
+    return parsed
+
+
+def _parse_datetime_lenient(
+    raw, label, report, error_log, row_number, channel_id
+) -> datetime | None:
+    """Excel datetimes and ISO strings are accepted; invalid values stay empty."""
+    if raw is None or raw == "":
+        return None
+    if isinstance(raw, datetime):
+        return raw if raw.tzinfo else raw.replace(tzinfo=_TEHRAN)
+    if isinstance(raw, date):
+        return datetime(raw.year, raw.month, raw.day, tzinfo=_TEHRAN)
+    value = _text(raw).strip()
+    if not value:
+        return None
+    value = value.translate(_DIGITS)
+    parsed = None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        for pattern in ("%Y/%m/%d %H:%M:%S", "%Y/%m/%d", "%Y-%m-%d %H:%M:%S"):
+            try:
+                parsed = datetime.strptime(value, pattern)
+                break
+            except ValueError:
+                continue
+    if parsed is None:
+        report.invalid_dates += 1
+        _warn(
+            report,
+            error_log,
+            row_number,
+            channel_id,
+            f"زمان نامعتبر در «{label}»: {value!r} — خالی ثبت شد.",
+        )
+        return None
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=_TEHRAN)
     return parsed
@@ -598,6 +953,7 @@ def _sample(row_number: int, data: _RowData) -> dict:
         "status_label": status_label,
         "members": data.members,
         "view_percent": data.view_percent,
+        "view_percent_computed": data.view_percent_computed,
         "posts": len(data.posts),
     }
 
@@ -606,32 +962,8 @@ def _sample(row_number: int, data: _RowData) -> dict:
 
 
 def _backup_database() -> str:
-    """Copy the SQLite database into backups/ (WAL included via backup API)."""
-    backups = Path(settings.BACKUPS_DIR)
-    backups.mkdir(parents=True, exist_ok=True)
-    stamp = timezone.localtime().strftime("%Y%m%d_%H%M%S")
-    target = backups / f"db_{stamp}.sqlite3"
-    counter = 1
-    while target.exists():
-        target = backups / f"db_{stamp}_{counter}.sqlite3"
-        counter += 1
-
-    connection.ensure_connection()
-    source = connection.connection
-    try:
-        destination = sqlite3.connect(str(target))
-        try:
-            with destination:
-                source.backup(destination)
-        finally:
-            destination.close()
-    except (sqlite3.Error, AttributeError):
-        try:
-            with connection.cursor() as cursor:
-                cursor.execute("VACUUM INTO %s", [str(target)])
-        except DatabaseError:
-            shutil.copy2(settings.DATABASES["default"]["NAME"], target)
-    return str(target)
+    """Create a safe automatic database backup (retention applied)."""
+    return str(create_backup(manual=False).path)
 
 
 def _snapshot_manual_categories() -> tuple[list[dict], str]:
@@ -660,13 +992,7 @@ def _snapshot_manual_categories() -> tuple[list[dict], str]:
 
 
 def _delete_in_batches(model) -> None:
-    """Delete a whole table in small primary-key windows.
-
-    ``QuerySet.delete()`` materialises every object it deletes — including the
-    long post texts — so a single delete over the full table would load the
-    whole database into memory. Small windows keep memory flat and still fire
-    the FTS5 triggers row by row.
-    """
+    """Delete a whole table in small primary-key windows."""
     while True:
         ids = list(
             model.objects.order_by("pk").values_list("pk", flat=True)[:FETCH_CHUNK]
@@ -680,6 +1006,7 @@ def _delete_all_channels() -> None:
     _delete_in_batches(Post)
     _delete_in_batches(ChannelCategory)
     _delete_in_batches(Channel)
+    invalidate_availability()
 
 
 def _restore_manual_categories(entries: list[dict]) -> tuple[int, int]:
@@ -717,6 +1044,7 @@ def _restore_manual_categories(entries: list[dict]) -> tuple[int, int]:
 
 @contextmanager
 def _open_reader(path: Path):
+    """Compatibility helper retained for callers/tests of the old API."""
     try:
         csv.field_size_limit(FIELD_SIZE_LIMIT)
     except OverflowError:
@@ -739,9 +1067,35 @@ def _validate_header(fieldnames) -> None:
         )
 
 
-def _cell(row: dict, name: str) -> str:
-    value = row.get(name)
-    return value.strip() if isinstance(value, str) else ""
+def _cell(row, index) -> object:
+    if index is None or index < 0 or index >= len(row):
+        return None
+    return row[index]
+
+
+def _text(value) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, bool):
+        return "بله" if value else "خیر"
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            return ""
+        return _float_text(value)
+    return str(value)
+
+
+def _float_text(value: float) -> str:
+    if value.is_integer():
+        return str(int(value))
+    text = format(value, "f").rstrip("0").rstrip(".")
+    return text or "0"
 
 
 def _reject(report, error_log, row_number, channel_id, reason) -> None:
