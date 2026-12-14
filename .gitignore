@@ -1,21 +1,98 @@
+# ===========================================================================
+# macOS metadata (AppleDouble / Finder) — created when a project is copied
+# from macOS to Windows/Linux. They hold only resource-fork metadata and are
+# never needed by the app.
+# ===========================================================================
+._*
+.DS_Store
+.DS_Store?
+.Spotlight-V100/
+.Trashes/
+.fseventsd/
+.AppleDouble/
+.AppleDB/
+__MACOSX/
+*.AppleDouble
+
+# ===========================================================================
 # Python
+# ===========================================================================
 __pycache__/
 *.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+sdist/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
 
-# Local database
+# ===========================================================================
+# Virtual environments and the bundled interpreter
+# runtime/ holds the portable Windows Python + packages used by start.bat.
+# It is a build artifact shipped inside the release zip, not source code.
+# ===========================================================================
+runtime/
+venv/
+.venv/
+env/
+ENV/
+
+# ===========================================================================
+# Django
+# ===========================================================================
+# Local database (user data — never commit)
 db.sqlite3
 db.sqlite3-journal
+db.sqlite3-wal
+db.sqlite3-shm
+*.sqlite3
+*.sqlite3-journal
 
-# Generated files
+# Collected static files
 staticfiles/
-logs/*.log
-logs/*.log.*
+media/
 
-# Local secret key and runtime files
+# Local secret key and other per-machine files
 local/
+!local/.gitkeep
 
 # User data (keep the folders, ignore the content)
 data_input/*
 !data_input/README.txt
+!data_input/.gitkeep
 backups/*
 !backups/.gitkeep
+!backups/README.txt
+
+# Logs
+logs/*
+!logs/.gitkeep
+
+# ===========================================================================
+# Editors / OS
+# ===========================================================================
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+Thumbs.db
+desktop.ini
+ehthumbs.db
+
+# Temporary files
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+.write_probe_*

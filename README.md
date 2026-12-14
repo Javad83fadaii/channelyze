@@ -278,3 +278,23 @@ update.bat "C:\path\to\new-version.zip"
   (`start.bat`، `restore.bat`، `update.bat`، `robocopy` و PowerShell) در فایل
   [`WINDOWS_TEST.md`](WINDOWS_TEST.md) فهرست شده‌اند و باید روی یک ویندوز واقعی
   بررسی شوند.
+
+### مخزن گیت و فایل‌های محلی
+
+مخزن گیت فقط **سورس‌کد** را نگه می‌دارد. این موارد عمداً در `.gitignore` هستند
+و فقط در بستهٔ توزیع (پوشهٔ کامل پروژه) وجود دارند:
+
+- `runtime/` — پایتون همراه ویندوز (در بستهٔ zip هست، در گیت نه)
+- `db.sqlite3` — دیتابیس کاربر
+- `local/` — کلید امنیتی محلی
+- `backups/`، `data_input/`، `logs/` — داده و گزارش‌های محلی
+- فایل‌های متادیتای مک (`._*` و `.DS_Store`)
+
+اگر می‌خواهید با پایتون نصب‌شده روی سیستم (نه `runtime`) اجرا کنید:
+
+```bash
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\python manage.py migrate
+.venv\Scripts\python manage.py runserver
+```

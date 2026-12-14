@@ -1,0 +1,12 @@
+# Dependencies of the channel analysis panel.
+#
+# The portable Windows package already ships these inside runtime/, so this
+# file is only needed when running the project with your own Python:
+#
+#     python -m venv .venv
+#     .venv\Scripts\pip install -r requirements.txt
+#     python manage.py runserver
+#
+# Versions match the bundled runtime/ interpreter (Python 3.12).
+Django==5.2.9
+openpyxl==3.1.5
