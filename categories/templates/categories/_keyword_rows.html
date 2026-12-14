@@ -42,8 +42,22 @@
               </label>
             </td>
             <td class="nowrap"><button type="button" class="icon-btn danger" data-action="delete-keyword" aria-label="حذف {{ keyword.phrase }}">×</button></td>
-            <td class="kw-adv nowrap" dir="ltr">{{ keyword.score_name|floatformat:"-2" }} / {{ keyword.score_bio|floatformat:"-2" }} / {{ keyword.score_posts|floatformat:"-2" }}</td>
-            <td class="kw-adv">{{ keyword.get_match_mode_display }}</td>
+            <td class="kw-adv nowrap">
+              <span class="kw-score-inputs" dir="ltr">
+                <input type="number" step="any" class="kw-score-input" data-action="keyword-score" data-field="score_name" value="{{ keyword.score_name|floatformat:'-2' }}" aria-label="امتیاز نام {{ keyword.phrase }}" title="امتیاز نام">
+                <span aria-hidden="true">/</span>
+                <input type="number" step="any" class="kw-score-input" data-action="keyword-score" data-field="score_bio" value="{{ keyword.score_bio|floatformat:'-2' }}" aria-label="امتیاز بیو {{ keyword.phrase }}" title="امتیاز بیو">
+                <span aria-hidden="true">/</span>
+                <input type="number" step="any" class="kw-score-input" data-action="keyword-score" data-field="score_posts" value="{{ keyword.score_posts|floatformat:'-2' }}" aria-label="امتیاز پست {{ keyword.phrase }}" title="امتیاز پست">
+              </span>
+            </td>
+            <td class="kw-adv">
+              <select class="kw-mode-select" data-action="keyword-mode" aria-label="حالت تطبیق {{ keyword.phrase }}">
+                {% for value, label in match_modes %}
+                  <option value="{{ value }}" {% if keyword.match_mode == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </td>
             <td class="kw-adv nowrap" dir="ltr">{{ keyword.match_count }}</td>
           </tr>
         {% endfor %}

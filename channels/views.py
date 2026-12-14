@@ -14,10 +14,13 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_POST
 
+from admins.services import set_channel_admin_status
 from categories.manual import apply_manual_change
 from categories.models import Category, ChannelCategory
 from categories.versions import needs_recategorization
 
+from .admin_extraction import normalize_handle
+from .availability import channel_data_availability
 from .export_jobs import get_job, job_path, start_export
 from .exports import csv_response, excel_response
 from .filters import (
@@ -27,7 +30,7 @@ from .filters import (
     run_query,
     view_null_reason,
 )
-from .models import Channel, Post, SavedFilter
+from .models import AdminHandle, Channel, ChannelAdmin, Post, SavedFilter
 
 NAV = "channels"
 PAGE_TITLE = "کانال‌ها"
@@ -70,6 +73,12 @@ def _saved_filters():
 def channel_list(request):
     filters = parse_filters(request.GET)
     result = run_query(filters)
+    availability = channel_data_availability()
+    column_count = 5 + sum(
+        1
+        for key in ("view_percent", "status", "bio")
+        if availability.get(f"has_{key}")
+    )
     return render(
         request,
         "channels/list.html",
@@ -86,6 +95,8 @@ def channel_list(request):
             "keywords_dirty": needs_recategorization(),
             "list_query": request.GET.urlencode(),
             "data_url": reverse("channels:data"),
+            "availability": availability,
+            "column_count": column_count,
             "channel_config": {
                 "dataUrl": reverse("channels:data"),
                 "csvUrl": reverse("channels:export", args=["csv"]),
@@ -94,6 +105,7 @@ def channel_list(request):
                     "channels:detail", args=["__CHANNEL_ID__"]
                 ),
                 "filters": filters.to_dict(),
+                "availability": availability,
                 "exportThreshold": settings.EXPORT_ASYNC_THRESHOLD,
                 "exportJobUrl": reverse("channels:export_job_start"),
                 "csrfToken": get_token(request),
@@ -168,18 +180,51 @@ def _detail_categories(channel: Channel) -> dict:
     }
 
 
-def _detail_posts(channel: Channel):
-    posts = list(channel.posts.all().order_by("id"))
-    latest = [post for post in posts if post.kind == Post.Kind.LATEST]
-    older = [post for post in posts if post.kind == Post.Kind.OLDER]
-    both = {post.post_id for post in latest} & {post.post_id for post in older}
+def _detail_admins(channel: Channel, show_unlikely: bool = False) -> dict:
+    admins = list(
+        channel.channel_admins.select_related("admin").order_by(
+            "admin__handle", "pk"
+        )
+    )
+    if not show_unlikely:
+        admins = [
+            relation
+            for relation in admins
+            if relation.confidence != ChannelAdmin.Confidence.UNLIKELY
+        ]
+    return {"admins": admins, "show_unlikely": show_unlikely}
+
+
+def _detail_posts(channel: Channel) -> list:
+    """All posts as one list: newest first, then by position.
+
+    A post that appears in both the latest and older groups keeps the
+    ``in_both`` flag. ``kind_label`` is the small chip text.
+    """
+    posts = list(channel.posts.all())
+    latest_ids = {post.post_id for post in posts if post.kind == Post.Kind.LATEST}
+    older_ids = {post.post_id for post in posts if post.kind == Post.Kind.OLDER}
+    both = latest_ids & older_ids
     members = channel.members or 0
+    labels = {
+        Post.Kind.LATEST: "آخر",
+        Post.Kind.OLDER: "قدیمی‌تر",
+        Post.Kind.OTHER: "دیگر",
+    }
     for post in posts:
         post.in_both = post.post_id in both
         post.view_ratio = (
             round(post.views * 100.0 / members, 1) if members else None
         )
-    return latest, older
+        post.kind_label = labels.get(post.kind, "دیگر")
+
+    def sort_key(post):
+        if post.published_at is not None:
+            return (0, -post.published_at.timestamp(), post.position or 0, post.pk)
+        return (1, 0.0, post.position or 0, post.pk)
+
+    posts.sort(key=sort_key)
+    return posts
 
 
 @require_GET
@@ -187,15 +232,18 @@ def channel_detail(request, channel_id: str):
     channel = _get_channel(channel_id)
     filters = parse_filters(request.GET)
     previous, following = _page_neighbours(channel, filters)
-    latest_posts, older_posts = _detail_posts(channel)
+    posts = _detail_posts(channel)
     list_query = request.GET.urlencode()
     context = {
         "page_title": channel.name or channel.channel_id,
         "page_subtitle": "جزئیات کانال، پست‌ها و دسته‌بندی دستی",
         "active_nav": NAV,
         "channel": channel,
-        "latest_posts": latest_posts,
-        "older_posts": older_posts,
+        "posts": posts,
+        "post_count": len(posts),
+        "visible_posts": posts[:2],
+        "hidden_posts": posts[2:],
+        "has_more_posts": len(posts) > 2,
         "view_reason": view_null_reason(channel),
         "previous_channel": previous,
         "next_channel": following,
@@ -207,6 +255,13 @@ def channel_detail(request, channel_id: str):
         },
     }
     context.update(_detail_categories(channel))
+    context.update(
+        _detail_admins(
+            channel,
+            show_unlikely=(request.GET.get("show_unlikely") or "")
+            in {"1", "on", "true", "yes"},
+        )
+    )
     return render(request, "channels/detail.html", context)
 
 
@@ -354,6 +409,81 @@ def channel_category_primary(request, channel_id: str, pk: int):
     return _category_payload(
         request, channel, "این دسته به‌عنوان دسته اصلی تعیین شد."
     )
+
+
+# --- Admin handles on a channel (stage 10) ----------------------------------
+
+
+@require_POST
+def channel_admin_add(request, channel_id: str):
+    channel = _get_channel(channel_id)
+    handle = normalize_handle(request.POST.get("handle"))
+    platform = (request.POST.get("platform") or "").strip()
+    if handle is None:
+        messages.error(
+            request,
+            "آیدی معتبر نیست؛ ۴ تا ۳۲ نویسه، شروع با حرف و فقط حروف/عدد/زیرخط.",
+        )
+    elif platform not in AdminHandle.Platform.values:
+        messages.error(request, "پلتفرم انتخاب‌شده معتبر نیست.")
+    else:
+        admin, _created = AdminHandle.objects.get_or_create(
+            platform=platform,
+            handle=handle,
+            defaults={"is_bot": handle.endswith("bot")},
+        )
+        relation, created = ChannelAdmin.objects.get_or_create(
+            channel=channel,
+            admin=admin,
+            defaults={
+                "platform": platform,
+                "source": ChannelAdmin.Source.MANUAL,
+                "confidence": ChannelAdmin.Confidence.LIKELY,
+                "status": ChannelAdmin.Status.CONFIRMED,
+                "context": "افزودن دستی",
+            },
+        )
+        if not created:
+            relation.platform = platform
+            relation.source = ChannelAdmin.Source.MANUAL
+            relation.confidence = ChannelAdmin.Confidence.LIKELY
+            relation.status = ChannelAdmin.Status.CONFIRMED
+            relation.context = relation.context or "افزودن دستی"
+            relation.save(
+                update_fields=[
+                    "platform",
+                    "source",
+                    "confidence",
+                    "status",
+                    "context",
+                ]
+            )
+        if admin.status != AdminHandle.Status.CONFIRMED:
+            admin.status = AdminHandle.Status.CONFIRMED
+            admin.save(update_fields=["status"])
+        messages.success(request, "ادمین به کانال اضافه شد.")
+    query = request.GET.urlencode()
+    target = reverse("channels:detail", args=[channel.channel_id])
+    return redirect(target + (("?" + query) if query else ""))
+
+
+@require_POST
+def channel_admin_status(request, channel_id: str, pk: int):
+    channel = _get_channel(channel_id)
+    relation = get_object_or_404(ChannelAdmin, channel=channel, pk=pk)
+    status = (request.POST.get("status") or "").strip()
+    if status not in {
+        ChannelAdmin.Status.CONFIRMED,
+        ChannelAdmin.Status.REJECTED,
+        ChannelAdmin.Status.SUSPECTED,
+    }:
+        messages.error(request, "وضعیت انتخاب‌شده معتبر نیست.")
+    else:
+        set_channel_admin_status(relation, status)
+        messages.success(request, "وضعیت ادمین به‌روز شد.")
+    query = request.GET.urlencode()
+    target = reverse("channels:detail", args=[channel.channel_id])
+    return redirect(target + (("?" + query) if query else ""))
 
 
 @require_POST

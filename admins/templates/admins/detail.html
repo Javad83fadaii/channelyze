@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block content %}
+  <section class="panel detail-hero admin-hero">
+    <div class="detail-title-row">
+      <div class="detail-heading">
+        <span class="eyebrow">جزئیات ادمین</span>
+        <h2 class="panel-title detail-name" dir="ltr">@{{ admin.handle }}</h2>
+        <div class="detail-id-row">
+          <span class="badge">{{ admin.get_platform_display }}</span>
+          {% if admin.status == 'confirmed' %}
+            <span class="badge badge-done">تأییدشده</span>
+          {% elif admin.status == 'rejected' %}
+            <span class="badge badge-danger">ردشده</span>
+          {% else %}
+            <span class="badge badge-probable">مشکوک</span>
+          {% endif %}
+          {% if admin.is_bot %}<span class="badge badge-probable">ربات</span>{% endif %}
+          {% if is_shared %}<span class="badge badge-shared" title="در بیش از {{ shared_threshold }} کانال">حساب پرتکرار</span>{% endif %}
+          <button type="button" class="btn btn-secondary btn-small" data-copy="{{ admin.handle }}" aria-label="کپی آیدی {{ admin.handle }}">کپی آیدی</button>
+          {% if show_unlikely %}
+            <a class="btn btn-secondary btn-small" href="{% url 'admins:detail' admin.pk %}">پنهان کردن unlikely</a>
+          {% else %}
+            <a class="btn btn-secondary btn-small" href="{% url 'admins:detail' admin.pk %}?show_unlikely=1">نمایش unlikely</a>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="detail-stat-bar" aria-label="آمار ادمین">
+      <span class="detail-stat"><span class="detail-stat-label">تعداد کانال</span><span class="detail-stat-value num" dir="ltr">{{ channel_count }}</span></span>
+      <span class="detail-stat"><span class="detail-stat-label">دسته‌های متمایز</span><span class="detail-stat-value num" dir="ltr">{{ category_count }}</span></span>
+      <span class="detail-stat"><span class="detail-stat-label">مجموع اعضا</span><span class="detail-stat-value num" dir="ltr">{{ members_total }}</span></span>
+      <span class="detail-stat"><span class="detail-stat-label">کانال فروشنده</span><span class="detail-stat-value num" dir="ltr">{{ shop_count }}</span></span>
+    </div>
+    <div class="admin-global-actions">
+      <form method="post" action="{% url 'admins:status' admin.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="status" value="confirmed">
+        <button class="btn" type="submit">تأیید برای همه کانال‌ها</button>
+      </form>
+      <form method="post" action="{% url 'admins:status' admin.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="status" value="rejected">
+        <button class="btn btn-danger" type="submit">رد برای همه کانال‌ها</button>
+      </form>
+      <form method="post" action="{% url 'admins:not_admin' admin.pk %}" class="not-admin-form">
+        {% csrf_token %}
+        <label class="check-inline"><input type="checkbox" name="add_blocklist" value="1" checked> افزودن به فهرست مسدود</label>
+        <button class="btn btn-danger" type="submit">این آیدی ادمین نیست</button>
+      </form>
+      <a class="btn btn-secondary" href="{% url 'admins:list' %}">بازگشت به فهرست</a>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="section-head">
+      <h2 class="panel-title">کانال‌های این ادمین</h2>
+      <span class="count-chip">{{ rows|length }} کانال</span>
+    </div>
+    {% if rows %}
+      <div class="table-wrap">
+        <table class="table admins-table">
+          <thead>
+            <tr>
+              <th scope="col">کانال</th>
+              <th scope="col">شناسه</th>
+              <th scope="col">اعضا</th>
+              <th scope="col">درصد بازدید</th>
+              <th scope="col">دسته اصلی</th>
+              <th scope="col">سایر دسته‌ها</th>
+              <th scope="col">فروشنده</th>
+              <th scope="col">منبع / اطمینان</th>
+              <th scope="col">وضعیت</th>
+              <th scope="col">عملیات</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+              <tr>
+                <td><a href="{% url 'channels:detail' row.channel.channel_id %}">{{ row.channel.name|default:row.channel.channel_id }}</a></td>
+                <td dir="ltr"><code>{{ row.channel.channel_id }}</code></td>
+                <td dir="ltr">{% if row.channel.members is not None %}{{ row.channel.members }}{% else %}—{% endif %}</td>
+                <td dir="ltr">{% if row.channel.view_percent is not None %}{{ row.channel.view_percent|floatformat:"-2" }}٪{% else %}—{% endif %}</td>
+                <td>
+                  {% if row.main %}
+                    <span class="cat-badge {% if row.main.level == 'strong' %}cat-strong{% else %}cat-probable{% endif %}" style="--cat-color: {{ row.main.color }};">{{ row.main.name }}</span>
+                  {% else %}<span class="muted">—</span>{% endif %}
+                </td>
+                <td>
+                  <div class="cat-list">
+                    {% for category in row.others %}
+                      <span class="cat-badge {% if category.level == 'strong' %}cat-strong{% else %}cat-probable{% endif %}" style="--cat-color: {{ category.color }};" title="{{ category.name }}">{{ category.name }}</span>
+                    {% empty %}<span class="muted">—</span>{% endfor %}
+                  </div>
+                </td>
+                <td>{% if row.channel.is_shop %}<span class="badge badge-shop">فروشنده</span>{% else %}<span class="badge badge-noshop">غیرفروشنده</span>{% endif %}</td>
+                <td>
+                  <span class="badge">{{ row.relation.get_source_display }}</span>
+                  {% if row.relation.confidence == 'likely' %}
+                    <span class="badge badge-done">محتمل</span>
+                  {% elif row.relation.confidence == 'unlikely' %}
+                    <span class="badge badge-danger">نامحتمل</span>
+                  {% else %}
+                    <span class="badge badge-probable">مشکوک</span>
+                  {% endif %}
+                  {% if row.relation.context %}<div class="admin-context" title="{{ row.relation.context }}">{{ row.relation.context }}</div>{% endif %}
+                </td>
+                <td>
+                  {% if row.relation.status == 'confirmed' %}
+                    <span class="badge badge-done">تأییدشده</span>
+                  {% elif row.relation.status == 'rejected' %}
+                    <span class="badge badge-danger">ردشده</span>
+                  {% else %}
+                    <span class="badge badge-probable">مشکوک</span>
+                  {% endif %}
+                </td>
+                <td class="detail-actions">
+                  <form method="post" action="{% url 'admins:channel_status' admin.pk row.channel.channel_id %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="status" value="confirmed">
+                    <button class="btn btn-secondary btn-small" type="submit">تأیید</button>
+                  </form>
+                  <form method="post" action="{% url 'admins:channel_status' admin.pk row.channel.channel_id %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="status" value="rejected">
+                    <button class="btn btn-danger btn-small" type="submit">رد</button>
+                  </form>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="form-hint">این ادمین به هیچ کانالی متصل نیست.</p>
+    {% endif %}
+  </section>
+{% endblock %}
+
+{% block scripts %}
+  <script src="{% static 'js/admins.js' %}" defer></script>
+{% endblock %}

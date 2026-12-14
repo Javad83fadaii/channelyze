@@ -11,6 +11,9 @@ staticfiles/
 logs/*.log
 logs/*.log.*
 
+# Local secret key and runtime files
+local/
+
 # User data (keep the folders, ignore the content)
 data_input/*
 !data_input/README.txt

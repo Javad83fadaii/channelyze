@@ -4,14 +4,44 @@ The panel runs only on localhost, with a bundled Python and SQLite.
 No network access is required.
 """
 
+import secrets
+import sys
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# Local-only project: this key is never exposed to the network.
-SECRET_KEY = "django-insecure-local-panel-7f3c1a9e5b2d4c6f8a0e1d3b5c7f9a2e4d6b8c0f"
+# ``manage.py test`` must not keep cross-test caches (data availability).
+TESTING = len(sys.argv) > 1 and sys.argv[1] == "test"
 
-DEBUG = True
+
+def _load_or_create_secret_key() -> str:
+    """Keep ``SECRET_KEY`` in a local file outside the code tree.
+
+    The file is generated once on first run. If the folder is read-only the
+    panel still starts with an in-memory key (sessions simply reset).
+    """
+    key_path = BASE_DIR / "local" / "secret_key.txt"
+    try:
+        key = key_path.read_text(encoding="utf-8").strip()
+        if len(key) >= 32:
+            return key
+    except OSError:
+        pass
+
+    key = secrets.token_urlsafe(50)
+    try:
+        key_path.parent.mkdir(parents=True, exist_ok=True)
+        key_path.write_text(key + "\n", encoding="utf-8")
+    except OSError:
+        pass
+    return key
+
+
+# Local-only project: the key lives in local/secret_key.txt, never in source.
+SECRET_KEY = _load_or_create_secret_key()
+
+# Delivery runs like production: no debug pages, only the local host.
+DEBUG = False
 
 ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
 
@@ -26,6 +56,7 @@ INSTALLED_APPS = [
     "channels",
     "categories",
     "importer",
+    "admins",
 ]
 
 MIDDLEWARE = [
@@ -98,11 +129,32 @@ DATA_INPUT_DIR = BASE_DIR / "data_input"
 BACKUPS_DIR = BASE_DIR / "backups"
 LOGS_DIR = BASE_DIR / "logs"
 
+for _folder in (DATA_INPUT_DIR, BACKUPS_DIR, LOGS_DIR):
+    try:
+        _folder.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        # A read-only folder is reported by the launcher with a Persian message.
+        pass
+
+# Backups: only the newest N automatic snapshots are kept. Manual backups are
+# never deleted automatically. The page warns above BACKUP_SIZE_WARNING_BYTES.
+BACKUP_RETENTION = 3
+BACKUP_SIZE_WARNING_BYTES = 5 * 1024**3
+# A replace-import needs roughly this many times the CSV size free on disk.
+IMPORT_DISK_SPACE_FACTOR = 3
+# Safety cap for the number of posts imported for a single channel row.
+IMPORT_MAX_POSTS_PER_CHANNEL = 50
+
 # Stage 4: background import jobs.
 # When true, jobs run inline (used by tests instead of a background thread).
 IMPORTER_SYNC_JOBS = False
 # Stage 5: background categorization jobs.
 CATEGORIZATION_SYNC_JOBS = False
+# Admin extraction runs inline in tests instead of a background thread.
+ADMIN_EXTRACTION_SYNC_JOBS = False
+# Handles present in more channels than this are shown as a shared/high-volume
+# account. They are never removed automatically.
+ADMIN_SHARED_ACCOUNT_THRESHOLD = 50
 
 # Above this many rows the channel UI switches to an explicit exporting state,
 # and Excel exports run as a background job with a progress endpoint.
@@ -111,7 +163,7 @@ EXPORT_ASYNC_THRESHOLD = 20000
 IMPORTER_MAX_UPLOAD_MB = 25
 
 PANEL_NAME = "پنل تحلیل کانال‌ها"
-PANEL_VERSION = "۰.۹.۰"
+PANEL_VERSION = "۱.۰.۰"
 
 LOGGING = {
     "version": 1,

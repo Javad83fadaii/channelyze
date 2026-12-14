@@ -566,6 +566,7 @@ def _row_context(request, highlight_query: str = "") -> dict:
         "strength_scores": STRENGTH_SCORES,
         "csrf_token": get_token(request),
         "highlight_query": highlight_query,
+        "match_modes": Keyword.MatchMode.choices,
     }
 
 
@@ -671,6 +672,9 @@ def _workspace_context(request, **extra) -> dict:
         ).replace("999999", "__ID__"),
         "updateUrlTemplate": reverse(
             "categories:workspace_keyword_update", args=[999999]
+        ).replace("999999", "__ID__"),
+        "scoresUrlTemplate": reverse(
+            "categories:workspace_keyword_scores", args=[999999]
         ).replace("999999", "__ID__"),
         "toggleUrlTemplate": reverse(
             "categories:workspace_keyword_toggle", args=[999999]
@@ -928,6 +932,59 @@ def workspace_keyword_update(request, pk: int):
             "moved": keyword.category_id != source_category_id,
             "counts": _category_counts_payload(),
             "message": "کلیدواژه ویرایش شد.",
+        }
+    )
+
+
+@require_POST
+def workspace_keyword_scores(request, pk: int):
+    keyword = get_object_or_404(Keyword, pk=pk)
+    fields: list[str] = []
+    for field_name in ("score_name", "score_bio", "score_posts"):
+        if field_name not in request.POST:
+            continue
+        raw = request.POST.get(field_name)
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            return JsonResponse(
+                {"ok": False, "message": "امتیاز واردشده معتبر نیست."}, status=400
+            )
+        setattr(keyword, field_name, value)
+        fields.append(field_name)
+    if "match_mode" in request.POST:
+        mode = (request.POST.get("match_mode") or "").strip()
+        if mode not in Keyword.MatchMode.values:
+            return JsonResponse(
+                {"ok": False, "message": "حالت تطبیق معتبر نیست."}, status=400
+            )
+        keyword.match_mode = mode
+        fields.append("match_mode")
+    if not fields:
+        return JsonResponse(
+            {"ok": False, "message": "هیچ تغییری ارسال نشد."}, status=400
+        )
+    if "score_name" in fields:
+        keyword.weight = int(round((keyword.score_name or 0) / 3))
+        fields.append("weight")
+    keyword.save(update_fields=fields)
+    bump_keywords_version()
+    return JsonResponse(
+        {
+            "ok": True,
+            "keyword_id": keyword.pk,
+            "score_name": keyword.score_name,
+            "score_bio": keyword.score_bio,
+            "score_posts": keyword.score_posts,
+            "match_mode": keyword.match_mode,
+            "type": keyword_type(
+                keyword.score_name, keyword.score_bio, keyword.score_posts
+            ),
+            "type_label": keyword_type_label(
+                keyword.score_name, keyword.score_bio, keyword.score_posts
+            ),
+            "counts": _category_counts_payload(),
+            "message": "امتیاز/حالت تطبیق کلیدواژه ذخیره شد.",
         }
     )
 

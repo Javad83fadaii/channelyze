@@ -22,6 +22,16 @@ urlpatterns = [
     ),
     path("export/<str:fmt>/", views.export_channels, name="export"),
     path(
+        "<str:channel_id>/admins/add/",
+        views.channel_admin_add,
+        name="admin_add",
+    ),
+    path(
+        "<str:channel_id>/admins/<int:pk>/status/",
+        views.channel_admin_status,
+        name="admin_status",
+    ),
+    path(
         "<str:channel_id>/categories/add/",
         views.channel_category_add,
         name="category_add",

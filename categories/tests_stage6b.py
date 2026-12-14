@@ -102,6 +102,12 @@ class WorkspaceRenderingTests(Stage6bBase):
         self.assertNotContains(response, "کلیدواژه_مخفی")
         self.assertContains(response, 'data-count="strong"')
         self.assertContains(response, 'data-count="inactive"')
+        # Re-categorization is always reachable after keyword/category edits.
+        self.assertContains(response, "دسته‌بندی مجدد")
+        self.assertContains(
+            response,
+            'action="%s"' % reverse("categories:categorize_start"),
+        )
 
         article = next(
             item

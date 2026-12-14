@@ -191,6 +191,33 @@ class CategoryFilterTests(Stage6Base):
         )
         self.assertEqual(ids, {"ch3", "ch4"})
 
+    def test_exact_category_set_excludes_extra_categories(self):
+        self.link(self.ch4, self.shop, rank=1)
+        self.link(self.ch4, self.news, rank=2)
+        self.link(self.ch4, self.sport, rank=3)
+
+        # Without the exact toggle, extra categories are allowed.
+        ids, _ = self.query_ids(
+            cats=[self.shop.pk, self.news.pk], cat_logic="and"
+        )
+        self.assertEqual(ids, {"ch1", "ch4"})
+
+        # With it, the selected set must be the channel's whole category set.
+        ids, _ = self.query_ids(
+            cats=[self.shop.pk, self.news.pk],
+            cat_logic="and",
+            cat_exact="1",
+        )
+        self.assertEqual(ids, {"ch1"})
+        ids, _ = self.query_ids(cats=[self.news.pk], cat_exact="1")
+        self.assertEqual(ids, {"ch2"})
+
+        self.assertTrue(
+            parse_filters(
+                {"cats": [self.news.pk], "cat_exact": "1"}
+            ).category_exact
+        )
+
     def test_main_category_only(self):
         ids, _ = self.query_ids(cats=[self.news.pk], cat_main="1")
         self.assertEqual(ids, {"ch2"})
@@ -378,6 +405,7 @@ class EndpointTests(Stage6Base):
             bio="فروش لباس",
             members=1200,
             view_percent=42.5,
+            status="complete",
             is_shop=True,
         )
         self.ch2 = self.make_channel("ch2", name="خبری", members=10)
@@ -393,6 +421,13 @@ class EndpointTests(Stage6Base):
         self.assertContains(response, "ch1")
         self.assertContains(response, "وضعیت (چندانتخابی)")
         self.assertContains(response, "خروجی Excel")
+        # Multi-select filters render as toggleable options with "only this".
+        self.assertContains(response, "data-multi-group")
+        self.assertContains(response, "data-only-this")
+        self.assertContains(response, 'name="cats"')
+        self.assertContains(response, 'name="cat_exact"')
+        self.assertContains(response, "فقط همین دسته‌ها")
+        self.assertNotContains(response, '<select name="cats" multiple')
 
     def test_page_categories_use_one_query(self):
         for index in range(5):

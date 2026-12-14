@@ -98,6 +98,7 @@ class Post(models.Model):
     class Kind(models.TextChoices):
         LATEST = "latest", "آخر"
         OLDER = "older", "قدیمی‌تر"
+        OTHER = "other", "دیگر"
 
     channel = models.ForeignKey(
         Channel,
@@ -112,6 +113,12 @@ class Post(models.Model):
     published_at = models.DateTimeField("زمان انتشار", null=True, blank=True)
     is_forwarded = models.BooleanField("فورواردی", default=False)
     kind = models.CharField("نوع", max_length=8, choices=Kind.choices)
+    position = models.PositiveIntegerField(
+        "ترتیب در گروه",
+        null=True,
+        blank=True,
+        help_text="شماره ستون در همان گروه پست (۱، ۲، ۳، ...).",
+    )
 
     class Meta:
         verbose_name = "پست"
@@ -124,6 +131,10 @@ class Post(models.Model):
         ]
         indexes = [
             models.Index(fields=["text_norm"], name="pt_text_norm_idx"),
+            models.Index(
+                fields=["channel", "kind", "position"],
+                name="pt_channel_kind_pos_idx",
+            ),
         ]
 
     def __str__(self):
@@ -131,18 +142,42 @@ class Post(models.Model):
 
 
 class AdminHandle(models.Model):
-    """A channel admin handle, optionally linked to channels."""
+    """A normalized admin handle on one platform.
+
+    The handle is stored without ``@`` and is unique per platform. The old
+    ``channels`` many-to-many field is kept for compatibility, but the real
+    relation (with confidence, source and context) is :class:`ChannelAdmin`.
+    """
+
+    class Platform(models.TextChoices):
+        TELEGRAM = "telegram", "تلگرام"
+        EITAA = "eitaa", "ایتا"
+        BALE = "bale", "بله"
+        RUBIKA = "rubika", "روبیکا"
+        INSTAGRAM = "instagram", "اینستاگرام"
 
     class Status(models.TextChoices):
         SUSPECTED = "suspected", "مشکوک"
         CONFIRMED = "confirmed", "تأییدشده"
+        REJECTED = "rejected", "ردشده"
 
-    handle = models.CharField("آیدی", max_length=64, unique=True)
+    handle = models.CharField("آیدی", max_length=32)
+    platform = models.CharField(
+        "پلتفرم",
+        max_length=16,
+        choices=Platform.choices,
+        default=Platform.TELEGRAM,
+    )
     status = models.CharField(
         "وضعیت",
         max_length=16,
         choices=Status.choices,
         default=Status.SUSPECTED,
+    )
+    is_bot = models.BooleanField(
+        "ربات",
+        default=False,
+        help_text="آیدی‌هایی که به bot ختم می‌شوند به‌صورت پیش‌فرض از تحلیل حذف می‌شوند.",
     )
     channels = models.ManyToManyField(
         Channel,
@@ -154,9 +189,128 @@ class AdminHandle(models.Model):
     class Meta:
         verbose_name = "ادمین"
         verbose_name_plural = "ادمین‌ها"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["platform", "handle"],
+                name="admin_platform_handle_uniq",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["platform", "status"], name="admin_platform_status_idx"),
+            models.Index(fields=["status"], name="admin_status_idx"),
+        ]
 
     def __str__(self):
-        return self.handle
+        return f"{self.handle} ({self.get_platform_display()})"
+
+
+class ChannelAdmin(models.Model):
+    """Explicit relation between a channel and an admin handle."""
+
+    class Source(models.TextChoices):
+        BIO = "bio", "بیو"
+        POSTS = "posts", "پست‌ها"
+        MANUAL = "manual", "دستی"
+
+    class Confidence(models.TextChoices):
+        LIKELY = "likely", "محتمل"
+        SUSPECTED = "suspected", "مشکوک"
+        UNLIKELY = "unlikely", "نامحتمل"
+
+    class Status(models.TextChoices):
+        SUSPECTED = "suspected", "مشکوک"
+        CONFIRMED = "confirmed", "تأییدشده"
+        REJECTED = "rejected", "ردشده"
+
+    channel = models.ForeignKey(
+        Channel,
+        on_delete=models.CASCADE,
+        related_name="channel_admins",
+        verbose_name="کانال",
+    )
+    admin = models.ForeignKey(
+        AdminHandle,
+        on_delete=models.CASCADE,
+        related_name="channel_links",
+        verbose_name="ادمین",
+    )
+    platform = models.CharField(
+        "پلتفرم",
+        max_length=16,
+        choices=AdminHandle.Platform.choices,
+        default=AdminHandle.Platform.TELEGRAM,
+    )
+    source = models.CharField(
+        "منبع",
+        max_length=10,
+        choices=Source.choices,
+        default=Source.BIO,
+    )
+    confidence = models.CharField(
+        "اطمینان",
+        max_length=12,
+        choices=Confidence.choices,
+        default=Confidence.SUSPECTED,
+    )
+    status = models.CharField(
+        "وضعیت",
+        max_length=16,
+        choices=Status.choices,
+        default=Status.SUSPECTED,
+    )
+    context = models.TextField("متن زمینه", blank=True)
+
+    class Meta:
+        verbose_name = "ادمین کانال"
+        verbose_name_plural = "ادمین‌های کانال"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["channel", "admin"],
+                name="channel_admin_uniq",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["admin", "status"], name="ca_admin_status_idx"),
+            models.Index(fields=["channel", "status"], name="ca_channel_status_idx"),
+            models.Index(fields=["platform", "status"], name="ca_platform_status_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.channel.channel_id} → {self.admin.handle}"
+
+
+class AdminBlocklist(models.Model):
+    """A handle pattern that must never be treated as an admin."""
+
+    class MatchType(models.TextChoices):
+        EXACT = "exact", "دقیق"
+        CONTAINS = "contains", "شامل"
+
+    pattern = models.CharField("الگو", max_length=64)
+    match_type = models.CharField(
+        "نوع تطبیق",
+        max_length=8,
+        choices=MatchType.choices,
+        default=MatchType.EXACT,
+    )
+    description = models.CharField("توضیح", max_length=255, blank=True)
+    created_at = models.DateTimeField("زمان ایجاد", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "آیدی مسدود"
+        verbose_name_plural = "فهرست مسدود"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["pattern", "match_type"],
+                name="admin_blocklist_pattern_uniq",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["match_type"], name="admin_block_type_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.pattern} ({self.get_match_type_display()})"
 
 
 class SavedFilter(models.Model):

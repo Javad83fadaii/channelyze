@@ -1,32 +1,22 @@
-"""Project-level placeholder pages (dashboard and admins).
+"""Project-level views: home redirect, health check and Persian error pages."""
 
-Stage 1 only renders empty pages; real data arrives in later stages.
-"""
-
-from django.shortcuts import render
-
-
-def dashboard(request):
-    return render(
-        request,
-        "dashboard.html",
-        {
-            "page_title": "داشبورد",
-            "page_subtitle": "نمای کلی وضعیت کانال‌ها",
-            "active_nav": "dashboard",
-        },
-    )
+from django.conf import settings
+from django.http import JsonResponse
+from django.shortcuts import redirect, render
+from django.views.decorators.cache import never_cache
 
 
-def admins(request):
-    return render(
-        request,
-        "admins.html",
-        {
-            "page_title": "ادمین‌ها",
-            "page_subtitle": "مدیران کانال‌های ثبت‌شده",
-            "active_nav": "admins",
-        },
+@never_cache
+def home_redirect(request):
+    """The dashboard was removed in the delivery stage; go to the channel list."""
+    return redirect("channels:list")
+
+
+@never_cache
+def healthz(request):
+    """Tiny marker the launcher uses to detect an already-running instance."""
+    return JsonResponse(
+        {"app": "channel-panel", "version": settings.PANEL_VERSION}
     )
 
 

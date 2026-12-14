@@ -2,6 +2,7 @@
   <summary class="post-summary">
     <span class="post-head">
       <span class="badge badge-post-id" dir="ltr">#{{ post.post_id }}</span>
+      <span class="badge badge-kind badge-kind-{{ post.kind }}">{{ post.kind_label }}</span>
       {% if post.in_both %}<span class="badge badge-frequent" title="این پست در هر دو بخش آخر و قدیمی‌تر آمده است">در هر دو</span>{% endif %}
       {% if post.is_forwarded %}<span class="badge badge-pending">فورواردی</span>{% endif %}
       <span class="post-views" dir="ltr"><span data-format="number" data-raw="{{ post.views }}">{{ post.views }}</span> بازدید</span>

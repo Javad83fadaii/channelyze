@@ -38,29 +38,25 @@
           <button type="submit" class="btn btn-secondary btn-compact">جستجو</button>
         </form>
 
-        <div class="segmented" role="group" aria-label="فیلتر کلیدواژه‌ها">
-          <button type="button" class="segmented-btn is-active" data-ws-filter="all">همه</button>
-          <button type="button" class="segmented-btn" data-ws-filter="frequent">پرتکرار</button>
-          <button type="button" class="segmented-btn" data-ws-filter="inactive">غیرفعال</button>
-        </div>
-
         <div class="ws-toolbar-actions">
           <button type="button" class="btn btn-secondary btn-compact" data-open="import">ایمپورت اکسل</button>
-          <a class="btn btn-secondary btn-compact" href="{% url 'categories:workspace_export' %}">خروجی اکسل</a>
-          <button type="button" class="btn btn-secondary btn-compact" data-open="preview">پیش‌نمایش</button>
           <form method="post" action="{% url 'categories:categorize_start' %}" class="inline-form">
             {% csrf_token %}
-            <button class="btn btn-secondary btn-compact" type="submit">دسته‌بندی مجدد</button>
+            <button class="btn btn-secondary btn-compact" type="submit" title="پس از تغییر کلیدواژه‌ها یا دسته‌ها، کانال‌ها دوباره دسته‌بندی می‌شوند">دسته‌بندی مجدد</button>
           </form>
-          <button type="button" class="btn btn-secondary btn-compact" data-open="settings">تنظیمات</button>
-          <button type="button" class="btn btn-secondary btn-compact" id="ws-density" title="تغییر تراکم جدول">فشرده</button>
+          <details class="ws-tools">
+            <summary class="btn btn-secondary btn-compact ws-tools-summary">ابزارها</summary>
+            <div class="ws-tools-body">
+              <a class="ws-tools-item" href="{% url 'categories:workspace_export' %}">خروجی اکسل</a>
+              <button type="button" class="ws-tools-item" data-open="preview">پیش‌نمایش</button>
+              <button type="button" class="ws-tools-item" data-open="settings">تنظیمات</button>
+            </div>
+          </details>
         </div>
       </div>
       <div class="ws-status">
         <span><b data-total-keywords>{{ total_keywords }}</b> کلیدواژه</span>
         <span>{{ total_channels }} کانال</span>
-        <span id="ws-filter-note" class="muted"></span>
-        <span class="ws-hint">برای ویرایش نام دسته، روی آن کلیک کنید.</span>
       </div>
     </section>
 

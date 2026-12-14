@@ -41,7 +41,7 @@ from categories.models import ChannelCategory
 from core.text import normalize_fa
 
 from .fts import fts_enabled
-from .models import Channel, Post
+from .models import AdminHandle, Channel, ChannelAdmin, Post
 
 PER_PAGE_CHOICES = (50, 100, 200)
 DEFAULT_PER_PAGE = 50
@@ -119,6 +119,7 @@ class ChannelFilters:
 
     categories: list[int] = field(default_factory=list)
     category_logic: str = "and"
+    category_exact: bool = False
     main_only: bool = False
     level: str = "both"
     category_min: int | None = None
@@ -129,6 +130,9 @@ class ChannelFilters:
     query: str = ""
     search_scopes: list[str] = field(default_factory=list)
     search_mode: str = "all"
+
+    admin_query: str = ""
+    shared_admin: bool = False
 
     sort: str = "members"
     direction: str = "desc"
@@ -172,6 +176,12 @@ class ChannelFilters:
         filters.category_logic = (
             raw_logic if raw_logic in CATEGORY_LOGIC else "and"
         )
+        filters.category_exact = _first(get, "cat_exact") in {
+            "1",
+            "on",
+            "true",
+            "yes",
+        }
         filters.main_only = _first(get, "cat_main") in {"1", "on", "true", "yes"}
         raw_level = _first(get, "level", "both") or "both"
         filters.level = raw_level if raw_level in LEVEL_VALUES else "both"
@@ -193,6 +203,14 @@ class ChannelFilters:
             filters.search_scopes = list(SEARCH_SCOPES)
         raw_mode = _first(get, "mode", "all") or "all"
         filters.search_mode = raw_mode if raw_mode in SEARCH_MODES else "all"
+
+        filters.admin_query = _first(get, "admin").lstrip("@").strip()
+        filters.shared_admin = _first(get, "shared_admin") in {
+            "1",
+            "on",
+            "true",
+            "yes",
+        }
 
         raw_sort = _first(get, "sort", "members") or "members"
         filters.sort = raw_sort if raw_sort in SORT_FIELDS else "members"
@@ -223,6 +241,7 @@ class ChannelFilters:
             "status": list(self.statuses),
             "cats": list(self.categories),
             "cat_logic": self.category_logic,
+            "cat_exact": self.category_exact,
             "cat_main": self.main_only,
             "level": self.level,
             "cat_min": self.category_min,
@@ -232,6 +251,8 @@ class ChannelFilters:
             "q": self.query,
             "scope": list(self.search_scopes),
             "mode": self.search_mode,
+            "admin": self.admin_query,
+            "shared_admin": self.shared_admin,
             "sort": self.sort,
             "dir": self.direction,
             "page": self.page,
@@ -366,7 +387,7 @@ def filtered_channels(filters: ChannelFilters):
 
     match_scope = _link_scope(filters)
     if filters.categories:
-        if filters.category_logic == "and":
+        if filters.category_logic == "and" or filters.category_exact:
             for category_id in filters.categories:
                 queryset = queryset.filter(
                     Exists(
@@ -375,6 +396,22 @@ def filtered_channels(filters: ChannelFilters):
                         ).filter(match_scope)
                     )
                 )
+            if filters.category_exact:
+                # "Only these categories": no extra matching links besides
+                # the selected set. Extra categories disqualify the channel.
+                exact_count = (
+                    ChannelCategory.objects.filter(channel=OuterRef("pk"))
+                    .filter(match_scope)
+                    .values("channel")
+                    .annotate(total=Count("category", distinct=True))
+                    .values("total")
+                )
+                queryset = queryset.annotate(
+                    _exact_category_count=Coalesce(
+                        Subquery(exact_count, output_field=IntegerField()),
+                        Value(0),
+                    )
+                ).filter(_exact_category_count=len(filters.categories))
         elif filters.category_logic == "exclude":
             queryset = queryset.filter(
                 ~Exists(
@@ -435,6 +472,28 @@ def filtered_channels(filters: ChannelFilters):
         queryset = queryset.filter(is_shop=True)
     elif filters.shop == "no":
         queryset = queryset.filter(is_shop=False)
+
+    if filters.admin_query:
+        admin_links = ChannelAdmin.objects.filter(
+            channel=OuterRef("pk"),
+            admin__handle__icontains=filters.admin_query.lower(),
+            admin__is_bot=False,
+        ).exclude(admin__status=AdminHandle.Status.REJECTED)
+        queryset = queryset.filter(Exists(admin_links))
+
+    if filters.shared_admin:
+        shared_admin_ids = (
+            AdminHandle.objects.filter(is_bot=False)
+            .exclude(status=AdminHandle.Status.REJECTED)
+            .annotate(_shared_total=Count("channel_links__channel", distinct=True))
+            .filter(_shared_total__gte=2)
+            .values("pk")
+        )
+        shared_links = ChannelAdmin.objects.filter(
+            channel=OuterRef("pk"),
+            admin_id__in=shared_admin_ids,
+        )
+        queryset = queryset.filter(Exists(shared_links))
 
     search_condition = _search_condition(filters)
     if search_condition is not None:

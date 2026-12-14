@@ -95,6 +95,37 @@
     return toFaDigits(parts.join("٫"));
   }
 
+  function updateExactLabel() {
+    var label = document.querySelector("[data-exact-label]");
+    if (!label || !form) {
+      return;
+    }
+    var count = form.querySelectorAll('input[name="cats"]:checked').length;
+    label.textContent = count
+      ? "فقط همین " + faNumber(count, 0) + " دسته"
+      : "فقط همین دسته‌ها";
+    var exact = form.elements.cat_exact;
+    if (!exact) {
+      return;
+    }
+    var toggle = exact.closest(".exact-toggle");
+    exact.disabled = count === 0;
+    if (toggle) {
+      toggle.classList.toggle("is-disabled", count === 0);
+    }
+    if (!count) {
+      exact.checked = false;
+    }
+    var logic = form.elements.cat_logic;
+    if (logic) {
+      // "Exactly these categories" is inherently an AND match.
+      logic.disabled = exact.checked;
+      if (exact.checked) {
+        logic.value = "and";
+      }
+    }
+  }
+
   function faCompact(value) {
     var number = Number(value);
     if (!isFinite(number)) {
@@ -530,15 +561,21 @@
 
   // --- Active filter chips --------------------------------------------------
   function optionLabel(name, value) {
-    var control = form.elements[name];
-    if (!control) {
-      return value;
-    }
-    if (control.options) {
-      for (var index = 0; index < control.options.length; index += 1) {
-        if (control.options[index].value === value) {
-          return control.options[index].textContent.trim();
+    var controls = form.querySelectorAll('[name="' + name + '"]');
+    for (var index = 0; index < controls.length; index += 1) {
+      var control = controls[index];
+      if (control.tagName === "SELECT") {
+        for (var optionIndex = 0; optionIndex < control.options.length; optionIndex += 1) {
+          if (control.options[optionIndex].value === value) {
+            return control.options[optionIndex].textContent.trim();
+          }
         }
+      } else if (control.value === value) {
+        if (control.dataset && control.dataset.label) {
+          return control.dataset.label;
+        }
+        var label = control.closest("label");
+        return label ? label.textContent.trim() : value;
       }
     }
     return value;
@@ -631,6 +668,13 @@
         label: optionLabel("cat_logic", logic),
         key: "cat_logic",
         keys: ["cat_logic"]
+      });
+    }
+    if (params.get("cat_exact")) {
+      chips.push({
+        label: "فقط همین دسته‌ها",
+        key: "cat_exact",
+        keys: ["cat_exact"]
       });
     }
     if (params.get("cat_main")) {
@@ -873,6 +917,7 @@
     }
   });
   form.addEventListener("change", function () {
+    updateExactLabel();
     schedule(250);
   });
   form.addEventListener("submit", function (event) {
@@ -962,12 +1007,16 @@
     form.elements.per_page.value = "50";
     form.elements.cat_main.checked = false;
     form.elements.uncategorized.checked = false;
-    form.querySelectorAll('select[multiple] option').forEach(function (option) {
-      option.selected = false;
+    if (form.elements.cat_exact) {
+      form.elements.cat_exact.checked = false;
+    }
+    form.querySelectorAll('[data-multi-group] input[type="checkbox"]').forEach(function (checkbox) {
+      checkbox.checked = false;
     });
     form.querySelectorAll('input[name="scope"]').forEach(function (checkbox) {
       checkbox.checked = true;
     });
+    updateExactLabel();
   }
 
   var resetButton = document.getElementById("reset-filters");
@@ -1008,6 +1057,7 @@
         checkbox.checked = true;
       });
     }
+    updateExactLabel();
     window.clearTimeout(debounceTimer);
     fetchData(Number(params.get("page") || 1));
   }
@@ -1047,6 +1097,7 @@
     });
   }
   updateSortState();
+  updateExactLabel();
   renderActiveFilters(lastParams);
   updateExportLinks(lastParams);
 })();

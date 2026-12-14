@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <section class="panel">
+    <div class="section-head">
+      <h2 class="panel-title">فهرست مسدود</h2>
+      <span class="count-chip">{{ entries|length }} الگو</span>
+    </div>
+    <p class="form-hint">
+      آیدی‌هایی که با این الگوها منطبق باشند در استخراج بعدی و با دکمه «اعمال دوباره» به وضعیت rejected می‌روند.
+      الگوی «شامل» برای بخشی از آیدی و الگوی «دقیق» برای آیدی کامل است.
+    </p>
+
+    <form class="filter-form blocklist-add-form" method="post" action="{% url 'admins:blocklist_add' %}">
+      {% csrf_token %}
+      <div class="form-row">
+        <label class="field">
+          <span class="field-label">الگو</span>
+          <input type="text" name="pattern" placeholder="مثلاً rezayat" dir="ltr" required>
+        </label>
+        <label class="field">
+          <span class="field-label">نوع تطبیق</span>
+          <select name="match_type">
+            <option value="exact">دقیق</option>
+            <option value="contains">شامل</option>
+          </select>
+        </label>
+      </div>
+      <label class="field">
+        <span class="field-label">توضیح (اختیاری)</span>
+        <input type="text" name="description" placeholder="مثلاً کانال رضایت، نه ادمین">
+      </label>
+      <div class="form-actions">
+        <button class="btn" type="submit">افزودن به فهرست مسدود</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel">
+    <div class="section-head">
+      <h2 class="panel-title">الگوهای فعلی</h2>
+      <form method="post" action="{% url 'admins:blocklist_apply' %}">
+        {% csrf_token %}
+        <button class="btn btn-danger" type="submit">اعمال دوباره فهرست مسدود</button>
+      </form>
+    </div>
+    {% if entries %}
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th scope="col">الگو</th>
+              <th scope="col">نوع</th>
+              <th scope="col">توضیح</th>
+              <th scope="col">حذف</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for entry in entries %}
+              <tr>
+                <td><code dir="ltr">{{ entry.pattern }}</code></td>
+                <td>{{ entry.get_match_type_display }}</td>
+                <td>{{ entry.description|default:"—" }}</td>
+                <td>
+                  <form method="post" action="{% url 'admins:blocklist_delete' entry.pk %}">
+                    {% csrf_token %}
+                    <button class="btn btn-danger btn-small" type="submit">حذف</button>
+                  </form>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="form-hint">هنوز الگویی ثبت نشده است.</p>
+    {% endif %}
+    <div class="form-actions">
+      <a class="btn btn-secondary" href="{% url 'admins:list' %}">بازگشت به فهرست ادمین‌ها</a>
+    </div>
+  </section>
+{% endblock %}

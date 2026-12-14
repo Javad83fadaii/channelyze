@@ -12,7 +12,15 @@ if not exist "runtime\python.exe" (
     exit /b 1
 )
 
+if not exist "tools\launcher.py" (
+    echo [خطا] فایل tools\launcher.py پیدا نشد.
+    echo کل پوشه پروژه را همراه با پوشه tools کپی کنید.
+    pause
+    exit /b 1
+)
+
 set "PYTHONUTF8=1"
+set "PYTHONIOENCODING=utf-8"
 set "PYTHONDONTWRITEBYTECODE=1"
 
 "runtime\python.exe" "tools\launcher.py"

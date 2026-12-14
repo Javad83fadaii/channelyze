@@ -188,10 +188,11 @@ class DetailRenderTests(Stage7Base):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "کم‌فعال")
-        self.assertContains(response, "بیویی ثبت نشده است.")
+        # Empty sections are hidden instead of showing placeholders.
+        self.assertNotContains(response, "بیوی خام")
+        self.assertNotContains(response, 'id="detail-posts"')
+        self.assertNotContains(response, "درصد بازدید")
         self.assertContains(response, "این کانال هنوز دسته‌ای ندارد.")
-        self.assertContains(response, "پست تازه‌ای ثبت نشده است.")
-        self.assertContains(response, "پست قدیمی‌تری ثبت نشده است.")
 
     def test_previous_next_and_back_keep_the_list_query(self):
         first = self.make_channel("c1", name="اول", status=Channel.Status.COMPLETE)

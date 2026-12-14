@@ -36,6 +36,11 @@ urlpatterns = [
         name="workspace_keyword_update",
     ),
     path(
+        "workspace/keywords/<int:pk>/scores/",
+        views.workspace_keyword_scores,
+        name="workspace_keyword_scores",
+    ),
+    path(
         "workspace/keywords/<int:pk>/toggle/",
         views.workspace_keyword_toggle,
         name="workspace_keyword_toggle",

@@ -197,7 +197,7 @@ class KeywordWorkspaceTests(WorkspaceTestBase):
         self.assertIn("kw-adv", html)
         self.assertIn("تعداد کانال", html)
 
-    def test_advanced_and_density_preferences_are_persisted(self):
+    def test_advanced_view_preference_is_persisted(self):
         source = (
             Path(__file__).resolve().parent.parent
             / "static"
@@ -206,8 +206,7 @@ class KeywordWorkspaceTests(WorkspaceTestBase):
         ).read_text(encoding="utf-8")
         self.assertIn("ws-advanced-view", source)
         self.assertIn('localStorage.setItem("ws-advanced-view"', source)
-        self.assertIn("ws-density", source)
-        self.assertIn("data-density", source)
+        self.assertNotIn("ws-density", source)
 
     def test_workspace_search_filters_by_type_and_status(self):
         strong = Keyword.objects.create(category=self.category, phrase="قوی‌تست")

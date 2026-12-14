@@ -1,0 +1,95 @@
+{% load static %}
+<div class="section-head">
+  <h2 class="panel-title">ادمین‌های استخراج‌شده</h2>
+  <span class="count-chip">{{ admins|length }} آیدی</span>
+  {% if show_unlikely %}
+    <a class="btn btn-secondary btn-small" href="?">پنهان کردن unlikely</a>
+  {% else %}
+    <a class="btn btn-secondary btn-small" href="?show_unlikely=1">نمایش unlikely</a>
+  {% endif %}
+</div>
+
+{% if admins %}
+  <div class="table-wrap">
+    <table class="table detail-admin-table">
+      <thead>
+        <tr>
+          <th scope="col">آیدی</th>
+          <th scope="col">پلتفرم</th>
+          <th scope="col">منبع</th>
+          <th scope="col">اطمینان</th>
+          <th scope="col">متن زمینه</th>
+          <th scope="col">وضعیت</th>
+          <th scope="col">عملیات</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for relation in admins %}
+          <tr>
+            <td>
+              <span class="admin-handle" dir="ltr">@{{ relation.admin.handle }}</span>
+              {% if relation.admin.is_bot %}<span class="badge badge-probable">ربات</span>{% endif %}
+            </td>
+            <td>{{ relation.admin.get_platform_display }}</td>
+            <td>{{ relation.get_source_display }}</td>
+            <td>
+              {% if relation.confidence == 'likely' %}
+                <span class="badge badge-done">محتمل</span>
+              {% elif relation.confidence == 'unlikely' %}
+                <span class="badge badge-danger">نامحتمل</span>
+              {% else %}
+                <span class="badge badge-probable">مشکوک</span>
+              {% endif %}
+            </td>
+            <td class="admin-context" title="{{ relation.context }}">{{ relation.context|default:"—" }}</td>
+            <td>
+              {% if relation.status == 'confirmed' %}
+                <span class="badge badge-done">تأییدشده</span>
+              {% elif relation.status == 'rejected' %}
+                <span class="badge badge-danger">ردشده</span>
+              {% else %}
+                <span class="badge badge-probable">مشکوک</span>
+              {% endif %}
+            </td>
+            <td class="detail-actions">
+              <form method="post" action="{% url 'channels:admin_status' channel.channel_id relation.pk %}{% if list_query %}?{{ list_query }}{% endif %}">
+                {% csrf_token %}
+                <input type="hidden" name="status" value="confirmed">
+                <button class="btn btn-secondary btn-small" type="submit">تأیید</button>
+              </form>
+              <form method="post" action="{% url 'channels:admin_status' channel.channel_id relation.pk %}{% if list_query %}?{{ list_query }}{% endif %}">
+                {% csrf_token %}
+                <input type="hidden" name="status" value="rejected">
+                <button class="btn btn-danger btn-small" type="submit">رد</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <div class="empty-inline">
+    <span class="empty-dot" aria-hidden="true"></span>
+    <span class="muted">هنوز ادمینی برای این کانال استخراج نشده است.</span>
+  </div>
+{% endif %}
+
+<form class="detail-add-form admin-manual-add" method="post" action="{% url 'channels:admin_add' channel.channel_id %}{% if list_query %}?{{ list_query }}{% endif %}">
+  {% csrf_token %}
+  <label class="field">
+    <span class="field-label">افزودن دستی آیدی</span>
+    <input type="text" name="handle" placeholder="مثلاً support_admin" dir="ltr" required>
+  </label>
+  <label class="field">
+    <span class="field-label">پلتفرم</span>
+    <select name="platform">
+      <option value="telegram">تلگرام</option>
+      <option value="eitaa">ایتا</option>
+      <option value="bale">بله</option>
+      <option value="rubika">روبیکا</option>
+      <option value="instagram">اینستاگرام</option>
+    </select>
+  </label>
+  <button class="btn" type="submit">افزودن</button>
+</form>

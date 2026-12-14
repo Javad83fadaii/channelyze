@@ -1,0 +1,289 @@
+{% extends "base.html" %}
+{% load static admin_extras %}
+
+{% block content %}
+  <div class="channels-layout admins-layout">
+    <aside class="panel filter-panel">
+      <h2 class="panel-title">فیلتر ادمین‌ها</h2>
+      <form id="admin-filters" class="filter-form" method="get" action="{% url 'admins:list' %}">
+        <section class="filter-group">
+          <h3 class="sub-title">جستجو و وضعیت</h3>
+          <label class="field">
+            <span class="field-label">آیدی ادمین</span>
+            <input type="search" name="q" value="{{ filters.query }}" placeholder="مثلاً support_admin" dir="ltr">
+          </label>
+          <div class="form-row">
+            <label class="field"><span class="field-label">حداقل تعداد کانال</span><input type="number" min="0" name="min" value="{{ filters.min_channels }}"></label>
+            <label class="field">
+              <span class="field-label">پلتفرم</span>
+              <select name="platform">
+                <option value="">همه</option>
+                {% for value, label in platform_choices %}
+                  <option value="{{ value }}" {% if filters.platform == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </label>
+          </div>
+          <div class="field multi-field" data-multi-group data-multi-name="status">
+            <span class="field-label">وضعیت (چندانتخابی)</span>
+            <div class="multi-options">
+              {% for value, label in status_choices %}
+                <div class="multi-option">
+                  <label class="multi-option-label">
+                    <input type="checkbox" name="status" value="{{ value }}" data-label="{{ label }}" {% if value in filters.statuses %}checked{% endif %}>
+                    <span>{{ label }}</span>
+                  </label>
+                  <button type="button" class="only-this" data-only-this data-value="{{ value }}" title="فقط همین وضعیت">فقط همین</button>
+                </div>
+              {% endfor %}
+            </div>
+          </div>
+          <label class="field">
+            <span class="field-label">منبع استخراج</span>
+            <select name="source">
+              {% for value, label in source_choices %}
+                <option value="{{ value }}" {% if filters.source == value %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <div class="check-row">
+            <label><input type="checkbox" name="clean" value="1" {% if filters.clean %}checked{% endif %}> حذف bot و rejected</label>
+          </div>
+          <div class="check-row">
+            <label><input type="checkbox" name="show_unlikely" value="1" {% if filters.show_unlikely %}checked{% endif %}> نمایش آیدی‌های unlikely</label>
+          </div>
+          <label class="field">
+            <span class="field-label">آستانه حساب پرتکرار (N)</span>
+            <input type="number" min="1" name="shared_n" value="{{ filters.shared_threshold }}">
+          </label>
+        </section>
+
+        <section class="filter-group">
+          <h3 class="sub-title">فیلتر دسته‌های کانال‌ها</h3>
+          <p class="form-hint">فیلترهای تنوع دسته فقط برای ادمین‌های با حداقل ۲ کانال معنی دارند؛ با فعال شدن این فیلترها، شرط «حداقل ۲ کانال» خودکار اعمال می‌شود.</p>
+          {% if filters.category_filters_active %}
+            <p class="filter-warning">حداقل ۲ کانال به‌صورت خودکار اعمال شد.</p>
+          {% endif %}
+          <label class="field">
+            <span class="field-label">حداقل تعداد دسته متمایز</span>
+            <input type="number" min="0" name="cat_min" value="{{ filters.category_min|default_if_none:'' }}">
+          </label>
+          <label class="field">
+            <span class="field-label">مبنای شمارش دسته</span>
+            <select name="cat_basis">
+              <option value="main" {% if filters.category_basis == 'main' %}selected{% endif %}>دسته اصلی کانال‌ها</option>
+              <option value="all" {% if filters.category_basis == 'all' %}selected{% endif %}>همه دسته‌ها</option>
+            </select>
+          </label>
+          <div class="check-row">
+            <label><input type="checkbox" name="cat_strong" value="1" {% if filters.category_strong %}checked{% endif %}> فقط دسته‌های قوی</label>
+          </div>
+          <div class="field multi-field" data-multi-group data-multi-name="cats">
+            <span class="field-label">کانال‌ها هم‌زمان این دسته‌ها را دارند (AND)</span>
+            <p class="form-hint">برای دیدن ادمین‌های فقط یک دسته، روی «فقط همین» همان دسته بزنید.</p>
+            <div class="multi-options">
+              {% for category in categories %}
+                <div class="multi-option">
+                  <label class="multi-option-label">
+                    <input type="checkbox" name="cats" value="{{ category.pk }}" data-label="{{ category.name }}" {% if category.pk in filters.categories %}checked{% endif %}>
+                    <span>{{ category.name }}</span>
+                  </label>
+                  <button type="button" class="only-this" data-only-this data-value="{{ category.pk }}" title="فقط دستهٔ {{ category.name }}">فقط همین</button>
+                </div>
+              {% empty %}
+                <span class="form-hint">دسته‌ای ثبت نشده است.</span>
+              {% endfor %}
+            </div>
+          </div>
+          <div class="check-row">
+            <label><input type="checkbox" name="shop_both" value="1" {% if filters.shop_both %}checked{% endif %}> هم کانال فروشنده و هم غیرفروشنده داشته باشد</label>
+          </div>
+        </section>
+
+        <section class="filter-group">
+          <h3 class="sub-title">مرتب‌سازی و صفحه</h3>
+          <div class="form-row">
+            <label class="field">
+              <span class="field-label">مرتب‌سازی</span>
+              <select name="sort">
+                <option value="channel_count" {% if filters.sort == 'channel_count' %}selected{% endif %}>تعداد کانال</option>
+                <option value="category_count" {% if filters.sort == 'category_count' %}selected{% endif %}>تعداد دسته</option>
+                <option value="members_total" {% if filters.sort == 'members_total' %}selected{% endif %}>مجموع اعضا</option>
+                <option value="shop_count" {% if filters.sort == 'shop_count' %}selected{% endif %}>کانال فروشنده</option>
+                <option value="handle" {% if filters.sort == 'handle' %}selected{% endif %}>آیدی</option>
+                <option value="status" {% if filters.sort == 'status' %}selected{% endif %}>وضعیت</option>
+                <option value="platform" {% if filters.sort == 'platform' %}selected{% endif %}>پلتفرم</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field-label">جهت</span>
+              <select name="dir">
+                <option value="desc" {% if filters.direction == 'desc' %}selected{% endif %}>نزولی</option>
+                <option value="asc" {% if filters.direction == 'asc' %}selected{% endif %}>صعودی</option>
+              </select>
+            </label>
+          </div>
+          <label class="field">
+            <span class="field-label">تعداد در صفحه</span>
+            <select name="per_page">
+              {% for size in per_page_choices %}
+                <option value="{{ size }}" {% if filters.per_page == size %}selected{% endif %}>{{ size }}</option>
+              {% endfor %}
+            </select>
+          </label>
+        </section>
+
+        <div class="form-actions">
+          <button class="btn" type="submit">اعمال فیلتر</button>
+          <a class="btn btn-secondary" href="{% url 'admins:list' %}">پاک کردن</a>
+        </div>
+      </form>
+    </aside>
+
+    <section class="panel results-panel" aria-live="polite">
+      <div class="admin-presets" aria-label="فیلترهای آماده">
+        <a class="btn btn-secondary btn-small" href="?source=bio&min=2&cat_min=2&cat_basis=main&sort=channel_count&dir=desc">ادمین‌هایی که کانال‌هایشان دسته اصلی متفاوت دارند</a>
+        <a class="btn btn-secondary btn-small" href="?source=bio&min=2&shop_both=1&sort=channel_count&dir=desc">ادمین‌هایی که هم فروشگاهی و هم غیرفروشگاهی دارند</a>
+      </div>
+      <div class="results-toolbar">
+        <div class="result-summary">
+          <strong>{{ result.total }}</strong>
+          <span>ادمین</span>
+          <span class="form-hint">حداقل {{ filters.min_channels }} کانال</span>
+        </div>
+        <div class="toolbar-actions">
+          <a class="btn" href="{% url 'admins:export' 'xlsx' %}?{{ request.GET.urlencode }}">خروجی Excel</a>
+          <a class="btn btn-secondary" href="{% url 'admins:export' 'csv' %}?{{ request.GET.urlencode }}">خروجی CSV</a>
+          <a class="btn btn-secondary" href="{% url 'admins:blocklist' %}">فهرست مسدود ({{ blocklist_count }})</a>
+        </div>
+      </div>
+
+      <form id="admin-extract-form" class="admin-extract" method="post" action="{% url 'admins:extract_start' %}">
+        {% csrf_token %}
+        <div class="admin-extract-row">
+          <button class="btn" type="submit" id="admin-extract-button">استخراج ادمین‌ها</button>
+          <label class="check-inline"><input type="checkbox" name="scan_posts" value="1"> اسکن پست‌ها هم</label>
+          <span class="form-hint">آیدی‌ها از بیوی خام خوانده می‌شوند؛ اجرای دوباره، تأیید/رد دستی را تغییر نمی‌دهد.</span>
+        </div>
+        <div id="admin-extract-status" class="export-status" hidden role="status" aria-live="polite">
+          <span class="spinner" aria-hidden="true"></span>
+          <span id="admin-extract-message">در حال استخراج…</span>
+          <progress id="admin-extract-progress" max="100" value="0"></progress>
+        </div>
+      </form>
+
+      <div class="table-wrap table-scroll">
+        <table class="table admins-table">
+          <thead>
+            <tr>
+              <th scope="col">
+                آیدی
+                {% if filters.sort == 'handle' and filters.direction == 'asc' %}{% query_replace sort='handle' dir='desc' page=1 as sort_url %}{% else %}{% query_replace sort='handle' dir='asc' page=1 as sort_url %}{% endif %}
+                <a class="sort-btn" href="?{{ sort_url }}" aria-label="مرتب‌سازی بر اساس آیدی">↕</a>
+              </th>
+              <th scope="col">
+                پلتفرم
+                {% if filters.sort == 'platform' and filters.direction == 'asc' %}{% query_replace sort='platform' dir='desc' page=1 as sort_url %}{% else %}{% query_replace sort='platform' dir='asc' page=1 as sort_url %}{% endif %}
+                <a class="sort-btn" href="?{{ sort_url }}" aria-label="مرتب‌سازی بر اساس پلتفرم">↕</a>
+              </th>
+              <th scope="col">
+                وضعیت
+                {% if filters.sort == 'status' and filters.direction == 'asc' %}{% query_replace sort='status' dir='desc' page=1 as sort_url %}{% else %}{% query_replace sort='status' dir='asc' page=1 as sort_url %}{% endif %}
+                <a class="sort-btn" href="?{{ sort_url }}" aria-label="مرتب‌سازی بر اساس وضعیت">↕</a>
+              </th>
+              <th scope="col">
+                تعداد کانال
+                {% if filters.sort == 'channel_count' and filters.direction == 'desc' %}{% query_replace sort='channel_count' dir='asc' page=1 as sort_url %}{% else %}{% query_replace sort='channel_count' dir='desc' page=1 as sort_url %}{% endif %}
+                <a class="sort-btn" href="?{{ sort_url }}" aria-label="مرتب‌سازی بر اساس تعداد کانال">↕</a>
+              </th>
+              <th scope="col">
+                دسته‌های متمایز
+                {% if filters.sort == 'category_count' and filters.direction == 'desc' %}{% query_replace sort='category_count' dir='asc' page=1 as sort_url %}{% else %}{% query_replace sort='category_count' dir='desc' page=1 as sort_url %}{% endif %}
+                <a class="sort-btn" href="?{{ sort_url }}" aria-label="مرتب‌سازی بر اساس تعداد دسته">↕</a>
+              </th>
+              <th scope="col">دسته‌های اصلی</th>
+              <th scope="col">
+                مجموع اعضا
+                {% if filters.sort == 'members_total' and filters.direction == 'desc' %}{% query_replace sort='members_total' dir='asc' page=1 as sort_url %}{% else %}{% query_replace sort='members_total' dir='desc' page=1 as sort_url %}{% endif %}
+                <a class="sort-btn" href="?{{ sort_url }}" aria-label="مرتب‌سازی بر اساس مجموع اعضا">↕</a>
+              </th>
+              <th scope="col">
+                کانال فروشنده
+                {% if filters.sort == 'shop_count' and filters.direction == 'desc' %}{% query_replace sort='shop_count' dir='asc' page=1 as sort_url %}{% else %}{% query_replace sort='shop_count' dir='desc' page=1 as sort_url %}{% endif %}
+                <a class="sort-btn" href="?{{ sort_url }}" aria-label="مرتب‌سازی بر اساس کانال فروشنده">↕</a>
+              </th>
+              <th scope="col">جزئیات</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in result.rows %}
+              <tr>
+                <td>
+                  <span class="admin-handle" dir="ltr">@{{ row.handle }}</span>
+                  <button type="button" class="btn btn-secondary btn-small" data-copy="{{ row.handle }}" aria-label="کپی آیدی {{ row.handle }}">کپی</button>
+                  {% if row.is_bot %}<span class="badge badge-probable">ربات</span>{% endif %}
+                  {% if row.confidence == 'likely' %}
+                    <span class="badge badge-done">محتمل</span>
+                  {% elif row.confidence == 'unlikely' %}
+                    <span class="badge badge-danger">نامحتمل</span>
+                  {% elif row.confidence == 'suspected' %}
+                    <span class="badge badge-probable">مشکوک</span>
+                  {% endif %}
+                  {% if row.is_shared %}<span class="badge badge-shared" title="در بیش از {{ filters.shared_threshold }} کانال">حساب پرتکرار</span>{% endif %}
+                </td>
+                <td>{{ row.platform_label }}</td>
+                <td>
+                  {% if row.status == 'confirmed' %}
+                    <span class="badge badge-done">تأییدشده</span>
+                  {% elif row.status == 'rejected' %}
+                    <span class="badge badge-danger">ردشده</span>
+                  {% else %}
+                    <span class="badge badge-probable">مشکوک</span>
+                  {% endif %}
+                </td>
+                <td dir="ltr">{{ row.channel_count }}</td>
+                <td dir="ltr">{{ row.category_count }}</td>
+                <td>
+                  <div class="main-cats" title="{{ row.main_categories|join:'، ' }}">
+                    {{ row.main_categories|join:"، "|default:"—" }}
+                  </div>
+                </td>
+                <td dir="ltr">{{ row.members_total }}</td>
+                <td dir="ltr">{{ row.shop_count }}</td>
+                <td><a class="btn btn-secondary btn-small" href="{% url 'admins:detail' row.id %}">مشاهده</a></td>
+              </tr>
+            {% empty %}
+              <tr>
+                <td colspan="9">
+                  <div class="empty-state table-empty">
+                    <h3>ادمینی با این فیلترها پیدا نشد</h3>
+                    <p>حداقل تعداد کانال را کم کنید یا استخراج ادمین‌ها را اجرا کنید.</p>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="pagination" aria-label="صفحه‌بندی">
+        {% if result.page > 1 %}
+          {% query_replace page=1 as page_url %}<a class="btn btn-secondary page-btn" href="?{{ page_url }}" aria-label="اولین صفحه">«</a>
+          {% query_replace page=result.page|add:'-1' as page_url %}<a class="btn btn-secondary page-btn" href="?{{ page_url }}">قبلی</a>
+        {% endif %}
+        <span class="page-status">صفحه {{ result.page }} از {{ result.pages }}</span>
+        {% if result.page < result.pages %}
+          {% query_replace page=result.page|add:'1' as page_url %}<a class="btn btn-secondary page-btn" href="?{{ page_url }}">بعدی</a>
+          {% query_replace page=result.pages as page_url %}<a class="btn btn-secondary page-btn" href="?{{ page_url }}" aria-label="آخرین صفحه">»</a>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+
+  {{ admin_config|json_script:"admin-config" }}
+{% endblock %}
+
+{% block scripts %}
+  <script src="{% static 'js/filter-multiselect.js' %}" defer></script>
+  <script src="{% static 'js/admins.js' %}" defer></script>
+{% endblock %}

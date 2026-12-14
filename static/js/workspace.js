@@ -18,7 +18,7 @@
   var modalBody = document.getElementById("ws-modal-body");
   var modalFoot = document.getElementById("ws-modal-foot");
   var toasts = document.getElementById("ws-toasts");
-  var state = { filter: "all", query: "" };
+  var state = { query: "" };
   var advanced = localStorage.getItem("ws-advanced-view") === "1";
 
   function url(template, id) {
@@ -28,8 +28,6 @@
   function params(extra) {
     var data = new URLSearchParams();
     if (state.query) data.set("q", state.query);
-    if (state.filter === "frequent") data.set("frequent", "1");
-    if (state.filter === "inactive") data.set("inactive", "1");
     Object.keys(extra || {}).forEach(function (key) {
       data.set(key, extra[key]);
     });
@@ -131,13 +129,6 @@
     });
   }
 
-  function applyDensity() {
-    var comfortable = localStorage.getItem("ws-density") === "comfort";
-    document.documentElement.setAttribute("data-density", comfortable ? "comfort" : "compact");
-    var button = document.getElementById("ws-density");
-    if (button) button.textContent = comfortable ? "راحت" : "فشرده";
-  }
-
   async function loadCategory(article, force) {
     var body = article.querySelector(".kw-cat-body");
     var button = article.querySelector('[data-action="toggle-category"]');
@@ -195,26 +186,9 @@
       var response = await fetch(target, { headers: { "X-Requested-With": "XMLHttpRequest" } });
       var payload = await response.json();
       renderSearch(payload);
-      var note = document.getElementById("ws-filter-note");
-      if (note) note.textContent = payload.total + " نتیجه";
     } catch (error) {
       if (searchResults) searchResults.innerHTML = '<p class="alert alert-error">جستجو ناموفق بود.</p>';
     }
-  }
-
-  function setFilter(filter) {
-    state.filter = filter;
-    document.querySelectorAll("[data-ws-filter]").forEach(function (button) {
-      button.classList.toggle("is-active", button.dataset.wsFilter === filter);
-    });
-    if (state.query) { runSearch(); return; }
-    document.querySelectorAll(".kw-cat").forEach(function (article) {
-      var body = article.querySelector(".kw-cat-body");
-      var toggle = article.querySelector('[data-action="toggle-category"]');
-      if (!body) return;
-      body.dataset.loaded = "";
-      if (toggle && toggle.getAttribute("aria-expanded") === "true") loadCategory(article, true);
-    });
   }
 
   function openDrawer(name) {
@@ -730,19 +704,6 @@
     });
   }
 
-  document.querySelectorAll("[data-ws-filter]").forEach(function (button) {
-    button.addEventListener("click", function () { setFilter(button.dataset.wsFilter); });
-  });
-
-  var densityButton = document.getElementById("ws-density");
-  if (densityButton) {
-    densityButton.addEventListener("click", function () {
-      var comfortable = localStorage.getItem("ws-density") === "comfort";
-      localStorage.setItem("ws-density", comfortable ? "compact" : "comfort");
-      applyDensity();
-    });
-  }
-
   var importMode = document.getElementById("ws-import-mode");
   if (importMode) {
     var confirmRow = document.querySelector(".ws-replace-confirm");
@@ -756,7 +717,6 @@
   if (drawerBackdrop) drawerBackdrop.addEventListener("click", closeDrawer);
   if (modalBackdrop) modalBackdrop.addEventListener("click", closeModals);
 
-  applyDensity();
   applyAdvanced();
   if (workspace && workspace.dataset.openPanel) openDrawer(workspace.dataset.openPanel);
 })();
