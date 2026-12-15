@@ -24,6 +24,8 @@ set "PYTHONUTF8=1"
 set "PYTHONIOENCODING=utf-8"
 set "PYTHONDONTWRITEBYTECODE=1"
 
+echo در حال به‌روزرسانی پنل...
+echo اگر مهاجرت دیتابیس طولانی باشد، پیام‌های پیشرفت هر چند ثانیه نمایش داده می‌شود.
 "runtime\python.exe" "tools\update.py" "%~1" --engine windows
 set "EXIT_CODE=%ERRORLEVEL%"
 

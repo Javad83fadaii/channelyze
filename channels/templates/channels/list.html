@@ -121,14 +121,17 @@
             </label>
             <p class="form-hint">اگر فعال باشد فقط کانال‌هایی نمایش داده می‌شوند که دقیقاً همین دسته‌ها را دارند و دستهٔ دیگری ندارند.</p>
           </div>
-          <label class="field">
+          <label class="field" data-cat-logic-field {% if filters.category_exact %}hidden{% endif %}>
             <span class="field-label">منطق دسته‌ها</span>
-            <select name="cat_logic">
+            <select name="cat_logic" {% if filters.category_exact %}disabled{% endif %}>
               <option value="and" {% if filters.category_logic == 'and' %}selected{% endif %}>همه (AND)</option>
               <option value="or" {% if filters.category_logic == 'or' %}selected{% endif %}>یکی از آن‌ها (OR)</option>
               <option value="exclude" {% if filters.category_logic == 'exclude' %}selected{% endif %}>به‌جز این‌ها</option>
             </select>
           </label>
+          <p class="form-hint" data-cat-exact-note {% if not filters.category_exact %}hidden{% endif %}>
+            «فقط همین دسته‌ها» یعنی تطبیق دقیقاً با همین مجموعه؛ بنابراین منطق دسته‌ها همیشه AND است و گزینه‌های OR و «به‌جز» اعمال نمی‌شوند.
+          </p>
           <div class="check-row">
             <label><input type="checkbox" name="cat_main" value="1" {% if filters.main_only %}checked{% endif %}> فقط دسته اصلی (rank=1)</label>
           </div>
@@ -147,6 +150,7 @@
           <div class="check-row">
             <label><input type="checkbox" name="uncategorized" value="1" {% if filters.uncategorized %}checked{% endif %}> فقط بدون دسته</label>
           </div>
+          <p class="form-hint">«تعداد دسته» و «بدون دسته» بر اساس لینک‌های غیرمستثنی و سطح انتخاب‌شده محاسبه می‌شوند؛ با تغییر سطح، این دو فیلتر هم هماهنگ می‌شوند.</p>
           <label class="field">
             <span class="field-label">فروشنده (is_shop)</span>
             <select name="shop">
@@ -233,7 +237,7 @@
       </div>
 
       <div id="result-warning" class="alert alert-warning" {% if not result.warnings %}hidden{% endif %}>
-        {% for warning in result.warnings %}{{ warning }}{% endfor %}
+        {% for warning in result.warnings %}<div>{{ warning }}</div>{% endfor %}
       </div>
 
       <div id="export-status" class="export-status" hidden role="status" aria-live="polite">

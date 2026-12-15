@@ -8,7 +8,7 @@ from pathlib import Path
 # The bundled Windows Python (runtime/) is an embeddable build: its
 # ``python312._pth`` file pins sys.path and ignores PYTHONPATH, so the project
 # root is not importable automatically. Add it here to keep
-# ``runtime\python.exe manage.py ...`` working.
+# ``runtime\python.exe manage.py ...`` working (including update.py migrate).
 BASE_DIR = Path(__file__).resolve().parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))

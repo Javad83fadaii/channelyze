@@ -24,17 +24,18 @@ import math
 import threading
 import time
 from collections import Counter
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone as dt_timezone
 from pathlib import Path
 from typing import Callable
 
 from django.conf import settings
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 
 from channels.availability import invalidate_availability
+from channels.fts import deferred_fts_sync
 from channels.models import Channel, Post
 from categories.models import Category, ChannelCategory
 from core.text import normalize_fa
@@ -54,7 +55,7 @@ from .readers import (
 )
 from . import readers as _readers
 
-BATCH_SIZE = 1000
+BATCH_SIZE = 2000
 SAMPLE_LIMIT = 10
 REJECTED_SAMPLE_LIMIT = 20
 FETCH_CHUNK = 500  # keeps "too many SQL variables" away on older SQLite builds
@@ -272,37 +273,42 @@ def import_channels(
             report.post_blocks = len(prepared.blocks)
             _safe_progress(progress, report, 0, total_bytes)
 
-            if mode == "replace":
-                if dry_run:
-                    report.manual_total = ChannelCategory.objects.filter(
-                        source_type=ChannelCategory.SourceType.MANUAL
-                    ).count()
-                else:
-                    ok, message = check_disk_space(path)
-                    if not ok:
-                        raise ImportValidationError(message)
-                    report.database_backup = _backup_database()
-                    manual_entries, report.manual_backup = _snapshot_manual_categories()
-                    report.manual_total = len(manual_entries)
-                    _delete_all_channels()
+            fts_sync = nullcontext(False) if dry_run else deferred_fts_sync()
+            with _bulk_pragmas():
+                with fts_sync:
+                    if mode == "replace":
+                        if dry_run:
+                            report.manual_total = ChannelCategory.objects.filter(
+                                source_type=ChannelCategory.SourceType.MANUAL
+                            ).count()
+                        else:
+                            ok, message = check_disk_space(path)
+                            if not ok:
+                                raise ImportValidationError(message)
+                            report.database_backup = _backup_database()
+                            manual_entries, report.manual_backup = (
+                                _snapshot_manual_categories()
+                            )
+                            report.manual_total = len(manual_entries)
+                            _delete_all_channels()
 
-            _run(
-                path,
-                source or info.to_source(),
-                prepared,
-                report,
-                mode,
-                dry_run,
-                progress,
-                total_bytes,
-                error_log,
-                total_estimate=_estimate_rows(info, total_bytes),
-            )
+                    _run(
+                        path,
+                        source or info.to_source(),
+                        prepared,
+                        report,
+                        mode,
+                        dry_run,
+                        progress,
+                        total_bytes,
+                        error_log,
+                        total_estimate=_estimate_rows(info, total_bytes),
+                    )
 
-            if mode == "replace" and not dry_run:
-                report.manual_restored, report.manual_missing = _restore_manual_categories(
-                    manual_entries
-                )
+                    if mode == "replace" and not dry_run:
+                        report.manual_restored, report.manual_missing = (
+                            _restore_manual_categories(manual_entries)
+                        )
         except ReaderError as exc:
             raise ImportValidationError(str(exc)) from exc
         except (csv.Error, UnicodeDecodeError) as exc:
@@ -537,8 +543,9 @@ def _write_chunk(chunk, report) -> None:
         report.created += sum(1 for _, current in to_write if current is None)
         report.updated += sum(1 for _, current in to_write if current is not None)
 
-        # Post rows are replaced as a whole for every touched channel, so the
-        # FTS triggers keep the search index in sync.
+        # Post rows are replaced as a whole for every touched channel. Post
+        # FTS triggers are paused for the whole import and the index is
+        # rebuilt once at the end (much faster than per-row trigram updates).
         channels = _fetch_existing([data.channel_id for data, _ in to_write])
         channel_ids = [channel.pk for channel in channels.values()]
         Post.objects.filter(channel_id__in=channel_ids).delete()
@@ -562,6 +569,36 @@ def _write_chunk(chunk, report) -> None:
                 )
         Post.objects.bulk_create(posts, batch_size=FETCH_CHUNK)
         report.posts_created += len(posts)
+
+
+@contextmanager
+def _bulk_pragmas():
+    """Speed up large imports without changing durability of normal requests."""
+    if connection.vendor != "sqlite" or connection.in_atomic_block:
+        yield
+        return
+    saved: dict[str, int] = {}
+    try:
+        with connection.cursor() as cursor:
+            for name in ("synchronous", "cache_size", "temp_store"):
+                cursor.execute(f"PRAGMA {name}")
+                saved[name] = int(cursor.fetchone()[0])
+            cursor.execute("PRAGMA synchronous=NORMAL")
+            cursor.execute("PRAGMA cache_size=-65536")
+            cursor.execute("PRAGMA temp_store=MEMORY")
+        yield
+    finally:
+        if saved:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    f"PRAGMA synchronous={saved.get('synchronous', 2)}"
+                )
+                cursor.execute(
+                    f"PRAGMA cache_size={saved.get('cache_size', -2000)}"
+                )
+                cursor.execute(
+                    f"PRAGMA temp_store={saved.get('temp_store', 0)}"
+                )
 
 
 # --- Row parsing ------------------------------------------------------------

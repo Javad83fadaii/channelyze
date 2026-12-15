@@ -276,3 +276,17 @@ class Stage6PerformanceTests(TestCase):
             )
         )
         self.assertGreater(result.total, 0)
+
+    def test_fts_trigram_substring_speed_under_200ms(self):
+        """A mid-word substring must match and stay fast on 500k posts."""
+        if not self.fts_ready:
+            self.skipTest("FTS5 در این نسخه SQLite موجود نیست")
+        started = time.perf_counter()
+        result = run_query(
+            parse_filters(
+                {"q": "یاط", "scope": ["posts"], "mode": "all", "per_page": "50"}
+            )
+        )
+        elapsed = (time.perf_counter() - started) * 1000
+        self.assertGreater(result.total, 0)
+        self.assertLess(elapsed, 200, f"trigram search took {elapsed:.1f} ms")

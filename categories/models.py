@@ -189,6 +189,12 @@ class ChannelCategory(models.Model):
                 fields=["channel", "is_excluded", "rank"],
                 name="cc_ch_excl_rank_idx",
             ),
+            # Covers the category-count subquery when a level is selected:
+            # channel, is_excluded and level are filtered, category is counted.
+            models.Index(
+                fields=["channel", "is_excluded", "level", "category"],
+                name="cc_ch_excl_level_cat_idx",
+            ),
         ]
 
     def __str__(self):

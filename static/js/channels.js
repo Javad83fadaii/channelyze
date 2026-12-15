@@ -124,6 +124,14 @@
         logic.value = "and";
       }
     }
+    var logicField = form.querySelector("[data-cat-logic-field]");
+    var exactNote = form.querySelector("[data-cat-exact-note]");
+    if (logicField) {
+      logicField.hidden = exact.checked;
+    }
+    if (exactNote) {
+      exactNote.hidden = !exact.checked;
+    }
   }
 
   function faCompact(value) {

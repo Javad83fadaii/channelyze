@@ -40,7 +40,7 @@ from django.db.models.functions import Coalesce
 from categories.models import ChannelCategory
 from core.text import normalize_fa
 
-from .fts import fts_enabled
+from .fts import fts_enabled, fts_fallback_warning
 from .models import AdminHandle, Channel, ChannelAdmin, Post
 
 PER_PAGE_CHOICES = (50, 100, 200)
@@ -103,6 +103,31 @@ def _first(get, key: str, default: str = "") -> str:
     return str(value).strip()
 
 
+def _parse_number(
+    get,
+    key: str,
+    label: str,
+    warnings: list[str],
+    *,
+    integer: bool = False,
+    minimum: float | None = 0,
+):
+    """Read a numeric GET field, warn once and ignore invalid input."""
+    raw = get.get(key) if hasattr(get, "get") else None
+    text = "" if raw is None else str(raw).strip()
+    if not text:
+        return None
+    try:
+        value = int(text) if integer else float(text)
+    except (TypeError, ValueError):
+        warnings.append(f"«{label}» باید عدد باشد؛ نادیده گرفته شد.")
+        return None
+    if minimum is not None and value < minimum:
+        warnings.append(f"«{label}» نمی‌تواند منفی باشد؛ نادیده گرفته شد.")
+        return None
+    return value
+
+
 # --- Filter state -----------------------------------------------------------
 
 
@@ -139,6 +164,11 @@ class ChannelFilters:
     page: int = 1
     per_page: int = DEFAULT_PER_PAGE
 
+    # Non-fatal problems found while parsing the query string. They are
+    # surfaced in ``QueryResult.warnings`` instead of silently emptying the
+    # result page.
+    warnings: list[str] = field(default_factory=list)
+
     @property
     def query_norm(self) -> str:
         return normalize_fa(self.query)
@@ -154,12 +184,20 @@ class ChannelFilters:
     @classmethod
     def from_query(cls, get) -> "ChannelFilters":
         filters = cls()
-        filters.view_min = _as_float(get.get("vmin"))
-        filters.view_max = _as_float(get.get("vmax"))
+        filters.view_min = _parse_number(
+            get, "vmin", "حداقل درصد بازدید", filters.warnings
+        )
+        filters.view_max = _parse_number(
+            get, "vmax", "حداکثر درصد بازدید", filters.warnings
+        )
         raw_null = _first(get, "vnull", "auto") or "auto"
         filters.view_null = raw_null if raw_null in VIEW_NULL_MODES else "auto"
-        filters.members_min = _as_int(get.get("mmin"))
-        filters.members_max = _as_int(get.get("mmax"))
+        filters.members_min = _parse_number(
+            get, "mmin", "حداقل اعضا", filters.warnings, integer=True
+        )
+        filters.members_max = _parse_number(
+            get, "mmax", "حداکثر اعضا", filters.warnings, integer=True
+        )
 
         filters.statuses = [
             value for value in _get_list(get, "status") if value in STATUS_VALUES
@@ -185,8 +223,12 @@ class ChannelFilters:
         filters.main_only = _first(get, "cat_main") in {"1", "on", "true", "yes"}
         raw_level = _first(get, "level", "both") or "both"
         filters.level = raw_level if raw_level in LEVEL_VALUES else "both"
-        filters.category_min = _as_int(get.get("cat_min"))
-        filters.category_max = _as_int(get.get("cat_max"))
+        filters.category_min = _parse_number(
+            get, "cat_min", "حداقل تعداد دسته", filters.warnings, integer=True
+        )
+        filters.category_max = _parse_number(
+            get, "cat_max", "حداکثر تعداد دسته", filters.warnings, integer=True
+        )
         filters.uncategorized = _first(get, "uncategorized") in {
             "1",
             "on",
@@ -195,6 +237,61 @@ class ChannelFilters:
         }
         raw_shop = _first(get, "shop", "all") or "all"
         filters.shop = raw_shop if raw_shop in {"all", "yes", "no"} else "all"
+
+        # --- Non-fatal combinations -------------------------------------
+        if filters.category_exact:
+            if filters.category_logic != "and":
+                filters.warnings.append(
+                    "با فعال بودن «فقط دقیقاً همین دسته‌ها»، منطق دسته‌ها "
+                    "نادیده گرفته می‌شود و تطبیق همیشه AND است."
+                )
+                filters.category_logic = "and"
+            if not filters.categories:
+                filters.warnings.append(
+                    "برای «فقط دقیقاً همین دسته‌ها» حداقل یک دسته انتخاب کنید."
+                )
+
+        if filters.uncategorized and filters.categories:
+            filters.warnings.append(
+                "«فقط بدون دسته» با انتخاب دسته همزمان قابل استفاده نیست؛ "
+                "فیلتر دسته نادیده گرفته شد."
+            )
+
+        if filters.view_null == "only" and filters.has_view_range:
+            filters.warnings.append(
+                "حالت «فقط بدون درصد بازدید» با بازهٔ درصد بازدید همزمان "
+                "قابل استفاده نیست؛ بازه نادیده گرفته شد."
+            )
+            filters.view_min = None
+            filters.view_max = None
+
+        if (
+            filters.view_min is not None
+            and filters.view_max is not None
+            and filters.view_min > filters.view_max
+        ):
+            filters.warnings.append(
+                "بازهٔ درصد بازدید معکوس است (حداقل بیشتر از حداکثر)؛ "
+                "نتیجه‌ای برای این بازه وجود ندارد."
+            )
+        if (
+            filters.members_min is not None
+            and filters.members_max is not None
+            and filters.members_min > filters.members_max
+        ):
+            filters.warnings.append(
+                "بازهٔ تعداد اعضا معکوس است (حداقل بیشتر از حداکثر)؛ "
+                "نتیجه‌ای برای این بازه وجود ندارد."
+            )
+        if (
+            filters.category_min is not None
+            and filters.category_max is not None
+            and filters.category_min > filters.category_max
+        ):
+            filters.warnings.append(
+                "بازهٔ تعداد دسته معکوس است (حداقل بیشتر از حداکثر)؛ "
+                "نتیجه‌ای برای این بازه وجود ندارد."
+            )
 
         filters.query = _first(get, "q")
         scopes = [value for value in _get_list(get, "scope") if value in SEARCH_SCOPES]
@@ -303,8 +400,13 @@ _POST_FTS_SQL = (
 
 
 def _post_search_condition(tokens: list[str], mode: str) -> Q:
-    """FTS5 EXISTS when available, otherwise an ORM LIKE ``Exists``."""
-    if fts_enabled():
+    """FTS5 EXISTS when available, otherwise an ORM LIKE ``Exists``.
+
+    The trigram tokenizer cannot answer terms shorter than three characters,
+    so those queries deliberately use the LIKE path. Name and bio search use
+    ``icontains`` and therefore behave identically.
+    """
+    if fts_enabled() and all(len(token) >= 3 for token in tokens):
         expression = _fts_expression(tokens, mode)
         return Q(
             RawSQL(
@@ -331,6 +433,10 @@ def _search_condition(filters: ChannelFilters) -> Q | None:
         condition = _like_condition("bio_norm", tokens, filters.search_mode)
         combined = condition if combined is None else combined | condition
     if "posts" in scopes:
+        if not fts_enabled():
+            warning = fts_fallback_warning()
+            if warning and warning not in filters.warnings:
+                filters.warnings.append(warning)
         condition = _post_search_condition(tokens, filters.search_mode)
         combined = condition if combined is None else combined | condition
     return combined
@@ -339,11 +445,22 @@ def _search_condition(filters: ChannelFilters) -> Q | None:
 # --- Query building ---------------------------------------------------------
 
 
-def _link_scope(filters: ChannelFilters) -> Q:
-    """The non-excluded links used for matching selected categories."""
-    scope = Q(is_excluded=False)
+def _active_link_q(filters: ChannelFilters) -> Q:
+    """One shared definition of an active category link.
+
+    ``cat_min``/``cat_max``, "uncategorized" and the category match filters
+    must all agree on what counts. An active link is never excluded and, when
+    the user chose a level, has that level.
+    """
+    condition = Q(is_excluded=False)
     if filters.level in {"strong", "probable"}:
-        scope &= Q(level=filters.level)
+        condition &= Q(level=filters.level)
+    return condition
+
+
+def _link_scope(filters: ChannelFilters) -> Q:
+    """Active links used for matching selected categories (plus rank=1)."""
+    scope = _active_link_q(filters)
     if filters.main_only:
         scope &= Q(rank=1)
     return scope
@@ -386,79 +503,96 @@ def filtered_channels(filters: ChannelFilters):
         queryset = queryset.filter(status__in=filters.statuses)
 
     match_scope = _link_scope(filters)
-    if filters.categories:
-        if filters.category_logic == "and" or filters.category_exact:
-            for category_id in filters.categories:
-                queryset = queryset.filter(
-                    Exists(
+    # "Uncategorized" wins over the category picker; parse_filters emits a
+    # warning when both are supplied, so the user is never silently empty.
+    if not filters.uncategorized:
+        if filters.categories:
+            if filters.category_logic == "and" or filters.category_exact:
+                for category_id in filters.categories:
+                    queryset = queryset.filter(
+                        Exists(
+                            ChannelCategory.objects.filter(
+                                channel=OuterRef("pk"), category_id=category_id
+                            ).filter(match_scope)
+                        )
+                    )
+                if filters.category_exact:
+                    # "Only these categories": every non-excluded link counts,
+                    # including links whose level/rank is outside match_scope.
+                    # Otherwise adding level=strong could return MORE rows.
+                    exact_count = (
                         ChannelCategory.objects.filter(
-                            channel=OuterRef("pk"), category_id=category_id
+                            channel=OuterRef("pk"), is_excluded=False
+                        )
+                        .values("channel")
+                        .annotate(total=Count("category", distinct=True))
+                        .values("total")
+                    )
+                    queryset = queryset.alias(
+                        _exact_category_count=Coalesce(
+                            Subquery(exact_count, output_field=IntegerField()),
+                            Value(0),
+                        )
+                    ).filter(_exact_category_count=len(filters.categories))
+            elif filters.category_logic == "exclude":
+                queryset = queryset.filter(
+                    ~Exists(
+                        ChannelCategory.objects.filter(
+                            channel=OuterRef("pk"),
+                            category_id__in=filters.categories,
                         ).filter(match_scope)
                     )
                 )
-            if filters.category_exact:
-                # "Only these categories": no extra matching links besides
-                # the selected set. Extra categories disqualify the channel.
-                exact_count = (
-                    ChannelCategory.objects.filter(channel=OuterRef("pk"))
-                    .filter(match_scope)
-                    .values("channel")
-                    .annotate(total=Count("category", distinct=True))
-                    .values("total")
-                )
-                queryset = queryset.annotate(
-                    _exact_category_count=Coalesce(
-                        Subquery(exact_count, output_field=IntegerField()),
-                        Value(0),
+            else:
+                queryset = queryset.filter(
+                    Exists(
+                        ChannelCategory.objects.filter(
+                            channel=OuterRef("pk"),
+                            category_id__in=filters.categories,
+                        ).filter(match_scope)
                     )
-                ).filter(_exact_category_count=len(filters.categories))
-        elif filters.category_logic == "exclude":
-            queryset = queryset.filter(
-                ~Exists(
-                    ChannelCategory.objects.filter(
-                        channel=OuterRef("pk"),
-                        category_id__in=filters.categories,
-                    ).filter(match_scope)
                 )
-            )
-        else:
+        elif filters.main_only:
+            # "Main category" alone still means "has a rank=1 link", even
+            # when no category is selected.
             queryset = queryset.filter(
                 Exists(
                     ChannelCategory.objects.filter(
-                        channel=OuterRef("pk"),
-                        category_id__in=filters.categories,
+                        channel=OuterRef("pk")
                     ).filter(match_scope)
                 )
             )
-    elif filters.level in {"strong", "probable"}:
-        # Level alone means "has at least one link of this level".
-        queryset = queryset.filter(
-            Exists(
-                ChannelCategory.objects.filter(
-                    channel=OuterRef("pk")
-                ).filter(match_scope)
-            )
-        )
-
-    if filters.uncategorized:
-        queryset = queryset.filter(
-            ~Exists(
-                ChannelCategory.objects.filter(
-                    channel=OuterRef("pk"), is_excluded=False
+        elif (
+            filters.level in {"strong", "probable"}
+            and filters.category_min is None
+            and filters.category_max is None
+        ):
+            # Level alone means "has at least one link of this level". When
+            # a count range is present, the count itself is authoritative so
+            # that a channel with zero such links can satisfy "at most N".
+            queryset = queryset.filter(
+                Exists(
+                    ChannelCategory.objects.filter(
+                        channel=OuterRef("pk")
+                    ).filter(match_scope)
                 )
             )
-        )
+
+    if filters.uncategorized:
+        active_links = ChannelCategory.objects.filter(
+            channel=OuterRef("pk")
+        ).filter(_active_link_q(filters))
+        queryset = queryset.filter(~Exists(active_links))
 
     if filters.category_min is not None or filters.category_max is not None:
         count_subquery = (
-            ChannelCategory.objects.filter(
-                channel=OuterRef("pk"), is_excluded=False
-            )
+            ChannelCategory.objects.filter(channel=OuterRef("pk"))
+            .filter(_active_link_q(filters))
             .values("channel")
             .annotate(total=Count("category", distinct=True))
             .values("total")
         )
-        queryset = queryset.annotate(
+        queryset = queryset.alias(
             _category_count=Coalesce(
                 Subquery(count_subquery, output_field=IntegerField()), Value(0)
             )
@@ -637,7 +771,7 @@ def run_query(filters: ChannelFilters) -> QueryResult:
     pages = math.ceil(total / filters.per_page) if filters.per_page else 0
     # Keep the pager readable for an empty result ("صفحه ۱ از ۱").
     pages = max(1, pages)
-    warnings = []
+    warnings = list(dict.fromkeys(filters.warnings))
     if total > 100_000:
         warnings.append(
             "نتیجه بیش از ۱۰۰٬۰۰۰ ردیف است؛ خروجی ممکن است حجیم شود."

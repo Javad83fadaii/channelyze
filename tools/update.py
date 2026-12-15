@@ -27,6 +27,8 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -323,22 +325,53 @@ def restore_snapshot(
 # --- Migration --------------------------------------------------------------
 
 
-def run_migrations(project_dir: Path, python_exe: str | None = None) -> None:
+def run_migrations(
+    project_dir: Path, python_exe: str | None = None, log=print
+) -> None:
     executable = python_exe or sys.executable
     env = dict(os.environ)
     env.setdefault("PYTHONUTF8", "1")
-    result = subprocess.run(
+    env.setdefault("PYTHONIOENCODING", "utf-8")
+    log(
+        "در حال اجرای مهاجرت دیتابیس (migrate)؛ اگر دیتابیس بزرگ است "
+        "این مرحله ممکن است چند دقیقه طول بکشد..."
+    )
+    process = subprocess.Popen(
         [executable, "manage.py", "migrate", "--noinput"],
         cwd=str(project_dir),
         env=env,
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     )
-    if result.returncode != 0:
+    started = time.monotonic()
+    stop = threading.Event()
+
+    def progress_heartbeat() -> None:
+        while not stop.wait(15):
+            elapsed = int(time.monotonic() - started)
+            log(f"  ... مهاجرت دیتابیس همچنان در حال اجراست ({elapsed} ثانیه)")
+
+    heartbeat = threading.Thread(target=progress_heartbeat, daemon=True)
+    heartbeat.start()
+    output_lines: list[str] = []
+    try:
+        assert process.stdout is not None
+        for line in process.stdout:
+            text = line.rstrip()
+            if text:
+                output_lines.append(text)
+        returncode = process.wait()
+    finally:
+        stop.set()
+        heartbeat.join(timeout=1)
+    if returncode != 0:
         raise UpdateError(
-            "اجرای migrate ناموفق بود: "
-            + (result.stderr or result.stdout or "").strip()[-800:]
+            "اجرای migrate ناموفق بود: " + "\n".join(output_lines).strip()[-800:]
         )
+    log("مهاجرت دیتابیس با موفقیت انجام شد.")
 
 
 # --- Full update ------------------------------------------------------------
@@ -379,7 +412,12 @@ def update(
         snapshots.append(snapshot)
         payload_files = {relative for _, relative in _iter_code_files(payload)}
 
-        runner = migrate_runner or run_migrations
+        if migrate_runner is None:
+            runner = lambda directory, executable: run_migrations(  # noqa: E731
+                directory, executable, log=log
+            )
+        else:
+            runner = migrate_runner
         try:
             copied = apply_update(payload, project_dir, engine=engine)
             log(f"{copied} فایل کد جایگزین شد؛ اجرای migrate...")
