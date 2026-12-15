@@ -215,6 +215,11 @@
           <a class="btn btn-secondary" href="{% url 'channels:list' %}">فهرست کانال‌ها</a>
         {% endif %}
       </div>
+      <form method="post" action="{% url 'importer:run_pipeline' job.pk %}" class="post-import-pipeline">
+        {% csrf_token %}
+        <button class="btn" type="submit">اجرای دسته‌بندی و استخراج ادمین‌ها</button>
+        <span class="form-hint">دسته‌بندی خودکار اجرا می‌شود و پس از آن آیدی‌های ادمین از بیو کانال‌ها استخراج می‌شوند.</span>
+      </form>
     </section>
   {% endif %}
 

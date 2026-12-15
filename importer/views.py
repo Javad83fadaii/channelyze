@@ -75,6 +75,8 @@ def _available_files() -> list[dict]:
         for path in directory.iterdir():
             if not path.is_file() or path.suffix.lower() not in ALL_EXTENSIONS:
                 continue
+            if path.name.startswith("._") or path.name.lower() == "readme.txt":
+                continue
             try:
                 stat = path.stat()
             except OSError:
@@ -134,6 +136,8 @@ def _safe_input_file(name: str) -> Path:
     path = (directory / name).resolve()
     if path.parent != directory or not path.is_file():
         raise ValueError("فایل انتخاب‌شده در پوشه data_input پیدا نشد.")
+    if path.name.startswith("._") or path.name.lower() == "readme.txt":
+        raise ValueError("این فایل قابل ایمپورت نیست.")
     if path.suffix.lower() not in ALL_EXTENSIONS:
         raise ValueError("پسوند فایل پشتیبانی نمی‌شود.")
     if path.suffix.lower() == ".xls":
@@ -652,6 +656,37 @@ def job_detail(request, pk: int):
             in {ImportJob.Status.PENDING, ImportJob.Status.RUNNING},
         },
     )
+
+
+@require_POST
+def run_pipeline(request, pk: int):
+    """Run categorization followed by admin extraction after a channel import."""
+    from admins.jobs import start_extraction
+    from categories.jobs import running_job, start_job
+    from categories.models import CategorizationJob
+
+    job = get_object_or_404(ImportJob, pk=pk)
+    if job.is_preview or job.status != ImportJob.Status.DONE:
+        messages.error(
+            request,
+            "این عملیات فقط پس از اتمام ایمپورت در دسترس است.",
+        )
+        return redirect("importer:job", pk=job.pk)
+    active = running_job()
+    if active is not None:
+        messages.error(request, "یک دسته‌بندی در حال اجراست؛ تا پایان آن صبر کنید.")
+        return redirect("categories:job", pk=active.pk)
+    categorize_job = CategorizationJob.objects.create(only_uncategorized=False)
+
+    def _after_categorize(_job_id: int) -> None:
+        start_extraction(scan_posts=False)
+
+    start_job(categorize_job, on_complete=_after_categorize)
+    messages.info(
+        request,
+        "دسته‌بندی آغاز شد؛ پس از پایان آن استخراج ادمین‌ها اجرا می‌شود.",
+    )
+    return redirect("categories:job", pk=categorize_job.pk)
 
 
 def _status_rows(counts: dict) -> list[dict]:

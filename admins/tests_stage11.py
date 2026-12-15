@@ -379,10 +379,25 @@ class AdminQualityViewTests(TestCase):
         response = self.client.get(reverse("admins:list"))
         self.assertContains(response, "دسته اصلی متفاوت دارند")
         self.assertContains(response, "هم فروشگاهی و هم غیرفروشگاهی")
+        self.assertContains(response, "ادمین‌های مشترک:")
         filters = parse_filters(query())
         self.assertEqual(filters.sort, "channel_count")
         self.assertEqual(filters.direction, "desc")
         self.assertEqual(filters.source, "bio")
+        self.assertEqual(filters.min_channels, 1)
+
+    def test_first_visit_lists_single_channel_admins_and_shared_count(self):
+        single = self.admin("single_user")
+        shared = self.admin("multi_user")
+        self.link(single, self.channel("single_chan"))
+        self.link(shared, self.channel("multi_chan_one"))
+        self.link(shared, self.channel("multi_chan_two"))
+
+        response = self.client.get(reverse("admins:list"))
+        self.assertContains(response, "single_user")
+        self.assertContains(response, "multi_user")
+        self.assertEqual(response.context["shared_admin_count"], 1)
+        self.assertContains(response, "admin-shared-count\">۱</strong>")
 
     def test_source_filter_defaults_to_bio_and_can_show_posts(self):
         bio_admin = self.admin("bio_user")
@@ -426,6 +441,8 @@ class AdminQualityViewTests(TestCase):
             reverse("admins:list"), {"min": "1", "shared_n": "2"}
         )
         self.assertContains(response, "حساب پرتکرار")
+        self.assertContains(response, "ادمین‌های مشترک:")
+        self.assertContains(response, "admin-shared-count")
 
         result = run_query(parse_filters(query(min="1", shared_n="5")))
         row = next(item for item in result.rows if item["handle"] == "shared_user")

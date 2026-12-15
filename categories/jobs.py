@@ -15,6 +15,7 @@ from .models import CategorizationJob
 logger = logging.getLogger("panel")
 
 _threads: dict[int, threading.Thread] = {}
+_COMPLETIONS: dict[int, object] = {}
 _LOCK = threading.Lock()
 
 
@@ -28,7 +29,9 @@ def running_job() -> CategorizationJob | None:
     )
 
 
-def start_job(job: CategorizationJob) -> None:
+def start_job(job: CategorizationJob, on_complete=None) -> None:
+    if on_complete is not None:
+        _COMPLETIONS[job.pk] = on_complete
     if getattr(settings, "CATEGORIZATION_SYNC_JOBS", False):
         _run_job(job.pk, threaded=False)
         return
@@ -44,6 +47,7 @@ def start_job(job: CategorizationJob) -> None:
 
 
 def _run_job(job_id: int, threaded: bool = True) -> None:
+    succeeded = False
     try:
         job = CategorizationJob.objects.get(pk=job_id)
         CategorizationJob.objects.filter(pk=job_id).update(
@@ -89,6 +93,7 @@ def _run_job(job_id: int, threaded: bool = True) -> None:
             report.categorized,
             report.links_created,
         )
+        succeeded = True
     except Exception as exc:  # noqa: BLE001 - the UI must show the reason
         logger.exception("categorize job %s failed", job_id)
         CategorizationJob.objects.filter(pk=job_id).update(
@@ -98,5 +103,11 @@ def _run_job(job_id: int, threaded: bool = True) -> None:
         )
     finally:
         _threads.pop(job_id, None)
+        callback = _COMPLETIONS.pop(job_id, None)
+        if succeeded and callback is not None:
+            try:
+                callback(job_id)
+            except Exception:  # noqa: BLE001 - post-job hook must not mask result
+                logger.exception("categorize job %s post-completion failed", job_id)
         if threaded:
             connection.close()

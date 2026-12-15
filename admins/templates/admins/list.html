@@ -141,6 +141,11 @@
     </aside>
 
     <section class="panel results-panel" aria-live="polite">
+      <div class="admin-shared-bar" role="status">
+        <span class="admin-shared-label">ادمین‌های مشترک:</span>
+        <strong class="admin-shared-count">{{ shared_admin_count|fa_number:"0" }}</strong>
+        <span class="form-hint">ادمین‌هایی که در دو کانال یا بیشتر دیده می‌شوند (با فیلترهای فعلی).</span>
+      </div>
       <div class="admin-presets" aria-label="فیلترهای آماده">
         <a class="btn btn-secondary btn-small" href="?source=bio&min=2&cat_min=2&cat_basis=main&sort=channel_count&dir=desc">ادمین‌هایی که کانال‌هایشان دسته اصلی متفاوت دارند</a>
         <a class="btn btn-secondary btn-small" href="?source=bio&min=2&shop_both=1&sort=channel_count&dir=desc">ادمین‌هایی که هم فروشگاهی و هم غیرفروشگاهی دارند</a>
@@ -150,6 +155,7 @@
           <strong>{{ result.total|fa_number:"0" }}</strong>
           <span>ادمین</span>
           <span class="form-hint">حداقل {{ filters.min_channels|fa_number:"0" }} کانال</span>
+          <span class="form-hint">پیش‌فرض: ۱ کانال؛ برای دیدن ادمین‌های مشترک، عدد را بیشتر کنید.</span>
         </div>
         <div class="toolbar-actions">
           <a class="btn" href="{% url 'admins:export' 'xlsx' %}?{{ request.GET.urlencode }}">خروجی Excel</a>

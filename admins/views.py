@@ -23,6 +23,7 @@ from .filters import (
     STATUS_VALUES,
     parse_filters,
     run_query,
+    shared_admin_count,
 )
 from .jobs import get_job, start_extraction
 from .services import set_admin_status, set_channel_admin_status
@@ -69,6 +70,7 @@ def admin_list(request):
             "active_nav": NAV,
             "result": result,
             "filters": filters,
+            "shared_admin_count": shared_admin_count(filters),
             "categories": Category.objects.order_by("name"),
             "status_choices": _status_choices(),
             "platform_choices": _platform_choices(),

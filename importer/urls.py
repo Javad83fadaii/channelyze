@@ -14,6 +14,7 @@ urlpatterns = [
     path("jobs/<int:pk>/", views.job_detail, name="job"),
     path("jobs/<int:pk>/status/", views.job_status, name="job_status"),
     path("jobs/<int:pk>/errors/", views.job_errors, name="job_errors"),
+    path("jobs/<int:pk>/pipeline/", views.run_pipeline, name="run_pipeline"),
     path("backups/", views.backups_page, name="backups"),
     path("backups/create/", views.backup_create, name="backup_create"),
     path(

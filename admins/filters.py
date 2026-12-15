@@ -76,7 +76,7 @@ def _get_list(get, key: str) -> list[str]:
 
 @dataclass
 class AdminFilters:
-    min_channels: int = 2
+    min_channels: int = 1
     statuses: list[str] = field(default_factory=list)
     platform: str = ""
     query: str = ""
@@ -99,7 +99,7 @@ class AdminFilters:
     def from_query(cls, get) -> "AdminFilters":
         filters = cls()
         minimum = _as_int(get.get("min"))
-        filters.min_channels = 2 if minimum is None else max(0, minimum)
+        filters.min_channels = 1 if minimum is None else max(0, minimum)
         filters.statuses = [
             value for value in _get_list(get, "status") if value in STATUS_VALUES
         ]
@@ -322,6 +322,36 @@ def filtered_admins(filters: AdminFilters):
         queryset = queryset.filter(_shop_count__gt=0, _nonshop_count__gt=0)
 
     return _sort_queryset(queryset, filters)
+
+
+def shared_admin_count(filters: AdminFilters | None = None) -> int:
+    """Count admins that appear in at least two channels.
+
+    The visibility rules (source, confidence, clean, status, platform and
+    search query) follow the admin list so the banner describes the same
+    cohort the user is looking at, but it ignores the min-channels threshold
+    and diversity/category filters.
+    """
+    filters = filters or AdminFilters()
+    queryset = AdminHandle.objects.all()
+    if filters.clean:
+        queryset = queryset.exclude(
+            Q(is_bot=True) | Q(status=AdminHandle.Status.REJECTED)
+        )
+    if filters.statuses:
+        queryset = queryset.filter(status__in=filters.statuses)
+    if filters.platform:
+        queryset = queryset.filter(platform=filters.platform)
+    if filters.query:
+        queryset = queryset.filter(handle__icontains=filters.query.lower())
+    visible_links = _visible_links(filters)
+    shared_count = _subquery_count(
+        visible_links.filter(admin=OuterRef("pk"))
+    )
+    queryset = queryset.annotate(_shared_channel_count=shared_count)
+    if filters.source != "all" or not filters.show_unlikely:
+        queryset = queryset.filter(_shared_channel_count__gt=0)
+    return queryset.filter(_shared_channel_count__gte=2).count()
 
 
 def _sort_queryset(queryset, filters: AdminFilters):

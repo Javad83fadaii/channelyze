@@ -248,7 +248,7 @@ class AdminFilterTests(TestCase):
             level=level,
         )
 
-    def test_minimum_channel_count_defaults_to_two(self):
+    def test_minimum_channel_count_defaults_to_one(self):
         two = self.admin("two_channels")
         one = self.admin("one_channel")
         c1, c2, c3 = (
@@ -259,11 +259,12 @@ class AdminFilterTests(TestCase):
         self.link(two, c1)
         self.link(two, c2)
         self.link(one, c3)
-        result = filtered_admins(parse_filters(query()))
+        default = filtered_admins(parse_filters(query()))
+        self.assertTrue(default.filter(pk=two.pk).exists())
+        self.assertTrue(default.filter(pk=one.pk).exists())
+        result = filtered_admins(parse_filters(query(min="2")))
         self.assertTrue(result.filter(pk=two.pk).exists())
         self.assertFalse(result.filter(pk=one.pk).exists())
-        result = filtered_admins(parse_filters(query(min="1")))
-        self.assertTrue(result.filter(pk=one.pk).exists())
 
     def test_category_count_bases(self):
         admin = self.admin("category_admin")

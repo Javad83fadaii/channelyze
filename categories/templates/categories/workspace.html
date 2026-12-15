@@ -60,6 +60,18 @@
       </div>
     </section>
 
+    <details class="kw-legend" aria-label="راهنمای نشانگرها">
+      <summary>راهنمای نشانگرها</summary>
+      <ul>
+        <li title="کلیدواژه‌های با امتیاز بالا (نام ۶، بیو ۴، پست ۲)"><b>قوی</b>: کلیدواژه‌های با امتیاز بالا (نام ۶، بیو ۴، پست ۲)</li>
+        <li title="کلیدواژه‌های با امتیاز میانی (نام ۳، بیو ۲، پست ۱)"><b>ضعیف</b>: کلیدواژه‌های با امتیاز میانی (نام ۳، بیو ۲، پست ۱)</li>
+        <li title="کلیدواژه‌های با امتیاز منفی"><b>جریمه</b>: کلیدواژه‌های با امتیاز منفی</li>
+        <li title="کلیدواژه‌هایی که در دسته‌بندی خودکار استفاده نمی‌شوند"><b>غیرفعال</b>: کلیدواژه‌هایی که در دسته‌بندی خودکار استفاده نمی‌شوند</li>
+        <li title="تعداد کانال‌های دارای این دسته (بدون استثنا)"><b>کانال</b>: تعداد کانال‌های دارای این دسته (بدون استثنا)</li>
+        <li title="مجموع همه کلیدواژه‌های این دسته"><b>کل</b>: مجموع همه کلیدواژه‌های این دسته</li>
+      </ul>
+    </details>
+
     <div id="ws-flash" class="alert alert-info" hidden></div>
 
     <details class="ws-bulk">
@@ -149,22 +161,24 @@
                 {% endif %}
 
                 <span class="kw-counters">
-                  <span class="kw-stat">قوی <b data-count="strong">{{ category.strong_count|fa_number:"0" }}</b></span>
-                  <span class="kw-stat">ضعیف <b data-count="weak">{{ category.weak_count|fa_number:"0" }}</b></span>
-                  <span class="kw-stat">جریمه <b data-count="penalty">{{ category.penalty_count|fa_number:"0" }}</b></span>
-                  <span class="kw-stat">غیرفعال <b data-count="inactive">{{ category.inactive_count|fa_number:"0" }}</b></span>
-                  <span class="kw-stat">کانال <b data-count="channels">{{ category.channel_count|fa_number:"0" }}</b></span>
-                  <span class="kw-stat kw-stat-total">کل <b data-count="total">{{ category.keyword_total|fa_number:"0" }}</b></span>
+                  <span class="kw-stat" title="قوی: کلیدواژه‌های با امتیاز بالا (نام ۶، بیو ۴، پست ۲)">قوی <b data-count="strong">{{ category.strong_count|fa_number:"0" }}</b></span>
+                  <span class="kw-stat" title="ضعیف: کلیدواژه‌های با امتیاز میانی (نام ۳، بیو ۲، پست ۱)">ضعیف <b data-count="weak">{{ category.weak_count|fa_number:"0" }}</b></span>
+                  <span class="kw-stat" title="جریمه: کلیدواژه‌های با امتیاز منفی">جریمه <b data-count="penalty">{{ category.penalty_count|fa_number:"0" }}</b></span>
+                  <span class="kw-stat" title="غیرفعال: کلیدواژه‌هایی که در دسته‌بندی خودکار استفاده نمی‌شوند">غیرفعال <b data-count="inactive">{{ category.inactive_count|fa_number:"0" }}</b></span>
+                  <span class="kw-stat" title="کانال: تعداد کانال‌های دارای این دسته (بدون استثنا)">کانال <b data-count="channels">{{ category.channel_count|fa_number:"0" }}</b></span>
+                  <span class="kw-stat kw-stat-total" title="کل: مجموع همه کلیدواژه‌های این دسته">کل <b data-count="total">{{ category.keyword_total|fa_number:"0" }}</b></span>
                 </span>
 
                 <span class="kw-switches">
-                  <label class="switch" title="فعال بودن دسته">
-                    <input type="checkbox" data-action="category-active" {% if category.is_active %}checked{% endif %} aria-label="فعال بودن {{ category.name }}">
-                    <span class="switch-track" aria-hidden="true"></span>
-                  </label>
-                  <label class="switch switch-commercial" title="دستهٔ تجاری">
+                  <label class="switch switch-commercial" title="تجاری: کانال‌هایی که این دسته در آن‌ها دستهٔ اصلی است فروشگاهی محسوب می‌شوند">
                     <input type="checkbox" data-action="category-commercial" {% if category.is_commercial %}checked{% endif %} aria-label="تجاری بودن {{ category.name }}">
                     <span class="switch-track" aria-hidden="true"></span>
+                    <span class="switch-label">تجاری</span>
+                  </label>
+                  <label class="switch" title="فعال: کلیدواژه‌های این دسته در دسته‌بندی خودکار استفاده می‌شوند">
+                    <input type="checkbox" data-action="category-active" {% if category.is_active %}checked{% endif %} aria-label="فعال بودن {{ category.name }}">
+                    <span class="switch-track" aria-hidden="true"></span>
+                    <span class="switch-label">فعال</span>
                   </label>
                 </span>
 

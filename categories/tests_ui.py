@@ -58,6 +58,18 @@ class CategoryUiTests(UiTestBase):
         self.assertEqual(category.keyword_count, 1)
         self.assertEqual(category.live_channel_count, 1)
 
+    def test_workspace_switches_have_labels_and_counter_legend(self):
+        response = self.client.get(reverse("categories:list"))
+        self.assertContains(response, "switch-label")
+        self.assertContains(response, '<span class="switch-label">تجاری</span>', html=False)
+        self.assertContains(response, '<span class="switch-label">فعال</span>', html=False)
+        self.assertContains(response, 'title="تجاری:')
+        self.assertContains(response, 'title="فعال:')
+        self.assertContains(response, "راهنمای نشانگرها")
+        self.assertContains(response, "کلیدواژه‌های با امتیاز بالا")
+        self.assertContains(response, "کلیدواژه‌های با امتیاز منفی")
+        self.assertContains(response, "تعداد کانال‌های دارای این دسته")
+
     def test_add_category(self):
         response = self.client.post(
             reverse("categories:category_add"),

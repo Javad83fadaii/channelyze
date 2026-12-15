@@ -10,6 +10,7 @@ from django.core.management import CommandError, call_command
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 
+from categories.models import CategorizationJob
 from channels.models import Channel, Post
 
 from .models import ImportJob
@@ -73,6 +74,43 @@ class ImporterUiTests(ImportTestBase):
         self.assertContains(response, "sample_200.csv")
         self.assertContains(response, "data_input")
         self.assertContains(response, "آپلود")
+        self.assertNotContains(response, "ایمپورت CSV")
+        self.assertContains(response, "ایمپورت داده")
+
+    def test_index_hides_readme_and_apple_double_files(self):
+        self.copy_sample()
+        (self.data_input / "README.txt").write_text("راهنما", encoding="utf-8")
+        (self.data_input / "._README.txt").write_text("junk", encoding="utf-8")
+
+        response = self.client.get(reverse("importer:index"))
+
+        self.assertNotContains(response, "README.txt")
+        self.assertContains(response, "sample_200.csv")
+
+    @override_settings(
+        CATEGORIZATION_SYNC_JOBS=True,
+        ADMIN_EXTRACTION_SYNC_JOBS=True,
+    )
+    def test_done_channel_import_shows_pipeline_button_and_starts_jobs(self):
+        job = ImportJob.objects.create(
+            file_path=str(self.data_input / "sample_200.csv"),
+            file_name="sample_200.csv",
+            mode=ImportJob.Mode.UPSERT,
+            status=ImportJob.Status.DONE,
+            is_preview=False,
+        )
+        response = self.client.get(reverse("importer:job", args=[job.pk]))
+        self.assertContains(response, "اجرای دسته‌بندی و استخراج ادمین‌ها")
+
+        response = self.client.post(
+            reverse("importer:run_pipeline", args=[job.pk])
+        )
+        categorize_job = CategorizationJob.objects.order_by("-pk").first()
+        self.assertIsNotNone(categorize_job)
+        self.assertEqual(categorize_job.status, CategorizationJob.Status.DONE)
+        self.assertRedirects(
+            response, reverse("categories:job", args=[categorize_job.pk])
+        )
 
     def test_preview_creates_a_done_preview_job_and_writes_nothing(self):
         self.copy_sample()

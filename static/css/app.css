@@ -3737,3 +3737,98 @@ body.is-loading .channels-page .channels-table {
     display: none;
   }
 }
+
+/* ==========================================================================
+   Stage C: admin summary bar, category legends and post-import pipeline
+   ========================================================================== */
+.admin-shared-bar {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 7px 11px;
+  border: 1px solid #d8e4f6;
+  border-radius: 9px;
+  background: #f8fbff;
+  color: #33465f;
+  font-size: 12px;
+}
+
+.admin-shared-bar .admin-shared-label {
+  font-weight: 600;
+}
+
+.admin-shared-bar .admin-shared-count {
+  color: var(--accent-dark);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-shared-bar .form-hint {
+  margin: 0;
+}
+
+.switch {
+  align-items: center;
+  gap: 5px;
+}
+
+.switch-label {
+  font-size: 10.5px;
+  color: #52637b;
+  white-space: nowrap;
+}
+
+.switch-commercial .switch-label {
+  color: #1d7a4a;
+}
+
+.kw-legend {
+  margin-top: 8px;
+  border: 1px solid #e3ebf5;
+  border-radius: 9px;
+  background: #fafcff;
+  padding: 5px 10px;
+  font-size: 11px;
+  color: #52637b;
+}
+
+.kw-legend > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #34445b;
+}
+
+.kw-legend ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 6px 0 2px;
+  padding: 0;
+  list-style: none;
+}
+
+.kw-legend li b {
+  color: #34445b;
+}
+
+.kw-stat[title] {
+  cursor: help;
+}
+
+.post-import-pipeline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 9px 11px;
+  border: 1px solid #cfe1fb;
+  border-radius: 9px;
+  background: #f5f9ff;
+}
+
+.post-import-pipeline .form-hint {
+  margin: 0;
+}
