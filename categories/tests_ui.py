@@ -204,7 +204,7 @@ class PreviewUiTests(UiTestBase):
         response = self.client.get(reverse("categories:preview"))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "فروشنده")
+        self.assertContains(response, "فروشگاهی")
         self.assertContains(response, "قوی")
         preview = response.context["preview"]
         self.assertEqual(preview.shops, 1)

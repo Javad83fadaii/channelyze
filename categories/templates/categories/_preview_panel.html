@@ -20,10 +20,10 @@
   </form>
 
   <div class="stat-grid preview-stats">
-    <div class="stat-card"><span class="stat-label">نمونه</span><strong class="stat-value">{{ preview.sample_size }}</strong></div>
-    <div class="stat-card"><span class="stat-label">دسته‌بندی‌شده</span><strong class="stat-value">{{ preview.categorized }}</strong></div>
-    <div class="stat-card"><span class="stat-label">بدون دسته</span><strong class="stat-value">{{ preview.uncategorized }} ({{ preview.uncategorized_percent }}٪)</strong></div>
-    <div class="stat-card"><span class="stat-label">قوی / محتمل</span><strong class="stat-value">{{ preview.strong_links }} / {{ preview.probable_links }}</strong></div>
+    <div class="stat-card"><span class="stat-label">نمونه</span><strong class="stat-value">{{ preview.sample_size|fa_number:"0" }}</strong></div>
+    <div class="stat-card"><span class="stat-label">دسته‌بندی‌شده</span><strong class="stat-value">{{ preview.categorized|fa_number:"0" }}</strong></div>
+    <div class="stat-card"><span class="stat-label">بدون دسته</span><strong class="stat-value">{{ preview.uncategorized|fa_number:"0" }} ({{ preview.uncategorized_percent|fa_number:"1" }}٪)</strong></div>
+    <div class="stat-card"><span class="stat-label">قوی / محتمل</span><strong class="stat-value">{{ preview.strong_links|fa_number:"0" }} / {{ preview.probable_links|fa_number:"0" }}</strong></div>
   </div>
 
   <h3 class="sub-title">هیستوگرام تعداد دسته‌ها</h3>
@@ -32,7 +32,7 @@
       <thead><tr><th>تعداد دسته</th><th>تعداد کانال</th></tr></thead>
       <tbody>
         {% for item in preview.histogram %}
-          <tr><td>{{ item.label }}</td><td>{{ item.count }}</td></tr>
+          <tr><td>{{ item.label }}</td><td>{{ item.count|fa_number:"0" }}</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -61,7 +61,7 @@
           {% for channel in preview.random_channels %}
             <tr>
               <td dir="ltr">{{ channel.channel_id }}</td>
-              <td>{{ channel.name }}{% if channel.is_shop %} <span class="badge badge-done">فروشنده</span>{% endif %}</td>
+              <td>{{ channel.name }}{% if channel.is_shop %} <span class="badge badge-done">فروشگاهی</span>{% endif %}</td>
               <td>
                 {% for category in channel.categories %}
                   <div><strong>{{ category.name }}</strong> — {{ category.score|floatformat:"-2" }}{% if category.level == "strong" %} <span class="badge badge-done">قوی</span>{% endif %}</div>

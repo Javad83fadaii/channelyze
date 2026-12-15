@@ -122,7 +122,7 @@ class BackupFileTests(SimpleTestCase):
             ok, message = service.check_disk_space(csv)
         self.assertFalse(ok)
         self.assertIn("فضای خالی دیسک کافی نیست", message)
-        self.assertIn("300", message)  # 100 bytes * 3
+        self.assertIn("۳۰۰", message)  # 100 bytes * 3
 
         with mock.patch.object(
             service.shutil, "disk_usage", return_value=_disk_usage(10_000)

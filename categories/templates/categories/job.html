@@ -17,16 +17,16 @@
     <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ job.progress }}">
       <div class="progress-bar" data-progress-bar style="width: {{ job.progress }}%"></div>
     </div>
-    <p class="form-hint"><span data-progress-label>{{ job.progress }}</span>٪</p>
+    <p class="form-hint"><span data-progress-label>{{ job.progress|fa_number:"0" }}</span>٪</p>
 
     <div class="stat-grid">
-      <div class="stat-card"><span class="stat-label">کل کانال‌ها</span><strong class="stat-value" data-counter="total_channels">{{ job.total_channels }}</strong></div>
-      <div class="stat-card"><span class="stat-label">دسته‌بندی‌شده</span><strong class="stat-value" data-counter="categorized">{{ job.categorized }}</strong></div>
-      <div class="stat-card"><span class="stat-label">رکورد ساخته‌شده</span><strong class="stat-value" data-counter="links_created">{{ job.links_created }}</strong></div>
-      <div class="stat-card"><span class="stat-label">مستثنی‌شده</span><strong class="stat-value" data-counter="skipped_excluded">{{ job.skipped_excluded }}</strong></div>
+      <div class="stat-card"><span class="stat-label">کل کانال‌ها</span><strong class="stat-value" data-counter="total_channels">{{ job.total_channels|fa_number:"0" }}</strong></div>
+      <div class="stat-card"><span class="stat-label">دسته‌بندی‌شده</span><strong class="stat-value" data-counter="categorized">{{ job.categorized|fa_number:"0" }}</strong></div>
+      <div class="stat-card"><span class="stat-label">رکورد ساخته‌شده</span><strong class="stat-value" data-counter="links_created">{{ job.links_created|fa_number:"0" }}</strong></div>
+      <div class="stat-card"><span class="stat-label">مستثنی‌شده</span><strong class="stat-value" data-counter="skipped_excluded">{{ job.skipped_excluded|fa_number:"0" }}</strong></div>
     </div>
     {% if job.status == 'done' and summary.elapsed %}
-      <p class="form-hint">زمان اجرا: {{ summary.elapsed }} ثانیه</p>
+      <p class="form-hint">زمان اجرا: {{ summary.elapsed|fa_number:"1" }} ثانیه</p>
     {% endif %}
     <div class="form-actions">
       <a class="btn btn-secondary" href="{% url 'categories:list' %}">بازگشت به دسته‌ها</a>
@@ -42,17 +42,22 @@
         var label = document.querySelector("[data-progress-label]");
         var statusLabel = document.querySelector("[data-status-label]");
         var counters = document.querySelectorAll("[data-counter]");
+        function formatNumber(value) {
+          return window.ChannelyzeFormat
+            ? window.ChannelyzeFormat.faNumber(value, 0)
+            : String(value);
+        }
         function tick() {
           fetch(url, { headers: { "Accept": "application/json" } })
             .then(function (response) { if (!response.ok) throw new Error(response.status); return response.json(); })
             .then(function (data) {
               if (bar) bar.style.width = data.progress + "%";
-              if (label) label.textContent = data.progress;
+              if (label) label.textContent = formatNumber(data.progress);
               if (statusLabel) statusLabel.textContent = data.status_label;
               counters.forEach(function (node) {
                 var key = node.getAttribute("data-counter");
                 if (data.counters && Object.prototype.hasOwnProperty.call(data.counters, key)) {
-                  node.textContent = data.counters[key];
+                  node.textContent = formatNumber(data.counters[key]);
                 }
               });
               if (data.status === "done" || data.status === "failed") { window.location.reload(); return; }

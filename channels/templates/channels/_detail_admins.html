@@ -1,11 +1,11 @@
 {% load static %}
 <div class="section-head">
   <h2 class="panel-title">ادمین‌های استخراج‌شده</h2>
-  <span class="count-chip">{{ admins|length }} آیدی</span>
+  <span class="count-chip">{{ admins|length|fa_number:"0" }} آیدی</span>
   {% if show_unlikely %}
-    <a class="btn btn-secondary btn-small" href="?">پنهان کردن unlikely</a>
+    <a class="btn btn-secondary btn-small" href="?" title="پنهان کردن ادمین‌های با اطمینان بعید">پنهان کردن موارد بعید</a>
   {% else %}
-    <a class="btn btn-secondary btn-small" href="?show_unlikely=1">نمایش unlikely</a>
+    <a class="btn btn-secondary btn-small" href="?show_unlikely=1" title="نمایش ادمین‌های با اطمینان بعید">نمایش موارد بعید</a>
   {% endif %}
 </div>
 
@@ -36,7 +36,7 @@
               {% if relation.confidence == 'likely' %}
                 <span class="badge badge-done">محتمل</span>
               {% elif relation.confidence == 'unlikely' %}
-                <span class="badge badge-danger">نامحتمل</span>
+                <span class="badge badge-danger">بعید</span>
               {% else %}
                 <span class="badge badge-probable">مشکوک</span>
               {% endif %}

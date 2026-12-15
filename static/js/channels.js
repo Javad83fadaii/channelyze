@@ -1,4 +1,4 @@
-/* Stage 6-9: channel list filtering and presentation without page refresh.
+/* Stage 6-9 + Stage B: channel list filtering and presentation without refresh.
  * Plain browser JavaScript, no external dependencies. */
 (function () {
   "use strict";
@@ -20,6 +20,7 @@
   var exportCsv = document.getElementById("export-csv");
   var activeFilters = document.getElementById("active-filters");
   var resultsPanel = document.getElementById("results-panel");
+  var tableLoading = document.getElementById("table-loading");
   var exportStatus = document.getElementById("export-status");
   var exportMessage = document.getElementById("export-message");
   var exportProgress = document.getElementById("export-progress");
@@ -36,6 +37,14 @@
     "categories",
     "is_shop",
     "bio"
+  ];
+  // Low-importance columns start hidden to keep the table compact.
+  var DEFAULT_VISIBLE_COLUMNS = [
+    "name",
+    "members",
+    "view_percent",
+    "categories",
+    "is_shop"
   ];
   var availability = config.availability || {};
 
@@ -58,6 +67,7 @@
 
   var debounceTimer = null;
   var lastParams = new URLSearchParams(window.location.search);
+  var requestSequence = 0;
 
   function escapeHtml(value) {
     return String(value === null || value === undefined ? "" : value)
@@ -72,14 +82,20 @@
     return escapeHtml(value).replace(/`/g, "&#96;");
   }
 
-  // --- Persian number helpers ----------------------------------------------
+  // --- Persian number helpers (shared with the rest of the panel) -----------
   function toFaDigits(value) {
+    if (window.ChannelyzeFormat && window.ChannelyzeFormat.toFaDigits) {
+      return window.ChannelyzeFormat.toFaDigits(value);
+    }
     return String(value).replace(/[0-9]/g, function (digit) {
       return FA_DIGITS[Number(digit)];
     });
   }
 
   function faNumber(value, maximumFractionDigits) {
+    if (window.ChannelyzeFormat && window.ChannelyzeFormat.faNumber) {
+      return window.ChannelyzeFormat.faNumber(value, maximumFractionDigits);
+    }
     if (value === null || value === undefined || value === "") {
       return "—";
     }
@@ -90,9 +106,121 @@
     var digits =
       maximumFractionDigits === undefined ? 2 : maximumFractionDigits;
     var fixed = Number(number.toFixed(digits));
-    var parts = String(fixed).split(".");
+    var parts = String(Math.abs(fixed)).split(".");
     parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, "٬");
-    return toFaDigits(parts.join("٫"));
+    var output = parts.join("٫");
+    if (fixed < 0) output = "−" + output;
+    return toFaDigits(output);
+  }
+
+  function faPercent(value, maximumFractionDigits) {
+    if (value === null || value === undefined || value === "") {
+      return "—";
+    }
+    return (
+      faNumber(
+        value,
+        maximumFractionDigits === undefined ? 2 : maximumFractionDigits
+      ) + "٪"
+    );
+  }
+
+  function applyNumberFormatting(root) {
+    if (window.ChannelyzeFormat && window.ChannelyzeFormat.applyFormatting) {
+      window.ChannelyzeFormat.applyFormatting(root || document);
+      return;
+    }
+    var scope = root || document;
+    scope.querySelectorAll("[data-format]").forEach(function (element) {
+      var raw = element.getAttribute("data-raw");
+      if (raw === null || raw === "") {
+        return;
+      }
+      var kind = element.getAttribute("data-format");
+      if (kind === "compact") {
+        element.textContent = faNumber(raw, 0);
+        element.setAttribute("title", faNumber(raw, 0));
+      } else if (kind === "percent") {
+        element.textContent = faPercent(raw, 2);
+      } else {
+        element.textContent = faNumber(raw, 2);
+      }
+    });
+  }
+
+  // --- Category dropdown + selected chips ------------------------------------
+  var catPicker = document.querySelector("[data-cat-picker]");
+  var catTrigger = catPicker ? catPicker.querySelector("[data-cat-trigger]") : null;
+  var catPanel = catPicker ? catPicker.querySelector("[data-cat-panel]") : null;
+  var catSearch = catPicker ? catPicker.querySelector("[data-cat-search]") : null;
+  var catSelected = document.querySelector("[data-cat-selected]");
+  var catTriggerLabel = catPicker
+    ? catPicker.querySelector("[data-cat-trigger-label]")
+    : null;
+  var catEmpty = catPicker ? catPicker.querySelector("[data-cat-empty]") : null;
+
+  function setCatPickerOpen(open) {
+    if (!catPicker || !catPanel || !catTrigger) return;
+    catPanel.hidden = !open;
+    catPicker.classList.toggle("is-open", open);
+    catTrigger.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open && catSearch) {
+      catSearch.focus();
+      catSearch.select();
+    }
+  }
+
+  function filterCategoryOptions() {
+    if (!catPicker) return;
+    var query = catSearch ? catSearch.value.trim().toLowerCase() : "";
+    var visibleCount = 0;
+    catPicker.querySelectorAll("[data-cat-option]").forEach(function (option) {
+      var label = (option.dataset.label || option.textContent || "").toLowerCase();
+      var match = !query || label.indexOf(query) !== -1;
+      option.hidden = !match;
+      if (match) visibleCount += 1;
+    });
+    if (catEmpty) {
+      catEmpty.hidden = !query || visibleCount > 0;
+    }
+  }
+
+  function renderCategoryPicker() {
+    if (!form) return;
+    var checked = Array.prototype.slice.call(
+      form.querySelectorAll('input[name="cats"]:checked')
+    );
+    if (catSelected) {
+      catSelected.innerHTML = "";
+      checked.forEach(function (checkbox) {
+        var chip = document.createElement("span");
+        chip.className = "cat-selected-chip";
+        var label = document.createElement("span");
+        label.textContent = checkbox.dataset.label || checkbox.value;
+        chip.appendChild(label);
+        var remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "chip-remove";
+        remove.dataset.catRemove = checkbox.value;
+        remove.setAttribute(
+          "aria-label",
+          "حذف دسته " + (checkbox.dataset.label || checkbox.value)
+        );
+        remove.textContent = "×";
+        chip.appendChild(remove);
+        catSelected.appendChild(chip);
+      });
+    }
+    if (catTriggerLabel) {
+      catTriggerLabel.textContent = checked.length
+        ? faNumber(checked.length, 0) + " دسته انتخاب شد"
+        : "انتخاب دسته‌ها";
+    }
+    form.querySelectorAll("[data-cat-option]").forEach(function (option) {
+      var input = option.querySelector('input[name="cats"]');
+      option.classList.toggle("is-selected", !!(input && input.checked));
+    });
+    updateExactLabel();
   }
 
   function updateExactLabel() {
@@ -101,9 +229,7 @@
       return;
     }
     var count = form.querySelectorAll('input[name="cats"]:checked').length;
-    label.textContent = count
-      ? "فقط همین " + faNumber(count, 0) + " دسته"
-      : "فقط همین دسته‌ها";
+    label.textContent = "فقط دقیقاً این‌ها";
     var exact = form.elements.cat_exact;
     if (!exact) {
       return;
@@ -112,6 +238,8 @@
     exact.disabled = count === 0;
     if (toggle) {
       toggle.classList.toggle("is-disabled", count === 0);
+      toggle.title =
+        "فقط همین دسته‌ها: فقط کانال‌هایی نمایش داده می‌شوند که دقیقاً همین مجموعه دسته‌ها را دارند و دستهٔ دیگری ندارند.";
     }
     if (!count) {
       exact.checked = false;
@@ -134,47 +262,40 @@
     }
   }
 
-  function faCompact(value) {
-    var number = Number(value);
-    if (!isFinite(number)) {
-      return "—";
-    }
-    if (number >= 1000000) {
-      return (
-        toFaDigits(
-          (number / 1000000).toFixed(1).replace(/\.0$/, "").replace(".", "٫")
-        ) + "M"
-      );
-    }
-    if (number >= 10000) {
-      return (
-        toFaDigits(
-          (number / 1000).toFixed(1).replace(/\.0$/, "").replace(".", "٫")
-        ) + "K"
-      );
-    }
-    return faNumber(number, 0);
-  }
-
-  function faPercent(value) {
-    return faNumber(value, 2) + "٪";
-  }
-
-  function applyNumberFormatting(root) {
-    var scope = root || document;
-    scope.querySelectorAll("[data-format]").forEach(function (element) {
-      var raw = element.getAttribute("data-raw");
-      if (raw === null || raw === "") {
-        return;
+  if (catTrigger && catPanel) {
+    catTrigger.addEventListener("click", function (event) {
+      event.preventDefault();
+      setCatPickerOpen(catPanel.hidden);
+    });
+    catPanel.addEventListener("click", function (event) {
+      event.stopPropagation();
+    });
+    document.addEventListener("click", function (event) {
+      if (!catPicker.contains(event.target)) {
+        setCatPickerOpen(false);
       }
-      var kind = element.getAttribute("data-format");
-      if (kind === "compact") {
-        element.textContent = faCompact(raw);
-        element.setAttribute("title", faNumber(raw, 0));
-      } else if (kind === "percent") {
-        element.textContent = faPercent(raw);
-      } else {
-        element.textContent = faNumber(raw, 2);
+    });
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && catPanel && !catPanel.hidden) {
+        setCatPickerOpen(false);
+        if (catTrigger) catTrigger.focus();
+      }
+    });
+  }
+  if (catSearch) {
+    catSearch.addEventListener("input", filterCategoryOptions);
+  }
+  if (catSelected) {
+    catSelected.addEventListener("click", function (event) {
+      var remove = event.target.closest("[data-cat-remove]");
+      if (!remove || !form) return;
+      var value = remove.dataset.catRemove;
+      var checkbox = form.querySelector(
+        'input[name="cats"][value="' + value.replace(/"/g, '\\"') + '"]'
+      );
+      if (checkbox) {
+        checkbox.checked = false;
+        checkbox.dispatchEvent(new Event("change", { bubbles: true }));
       }
     });
   }
@@ -197,7 +318,7 @@
   function categoryBadges(categories) {
     var list = categories || [];
     var html = list
-      .slice(0, 3)
+      .slice(0, 2)
       .map(function (category) {
         var levelClass =
           category.level === "strong" ? "cat-strong" : "cat-probable";
@@ -220,9 +341,8 @@
         );
       })
       .join(" ");
-    if (list.length > 3) {
+    if (list.length > 2) {
       var extra = list
-        .slice(3)
         .map(function (category) {
           return category.name;
         })
@@ -231,7 +351,7 @@
         ' <span class="cat-badge cat-more" title="' +
         escapeAttribute(extra) +
         '">+' +
-        toFaDigits(list.length - 3) +
+        faNumber(list.length - 2, 0) +
         "</span>";
     }
     if (!html) {
@@ -271,7 +391,7 @@
         : '<span class="num" data-format="compact" data-raw="' +
           escapeAttribute(row.members) +
           '">' +
-          escapeHtml(row.members) +
+          escapeHtml(faNumber(row.members, 0)) +
           "</span>";
     var viewCell;
     if (row.view_percent === null || row.view_percent === undefined) {
@@ -286,15 +406,15 @@
         '<span class="num" data-format="percent" data-raw="' +
         escapeAttribute(row.view_percent) +
         '">' +
-        escapeHtml(row.view_percent) +
-        "٪</span>";
+        escapeHtml(faPercent(row.view_percent, 2)) +
+        "</span>";
     }
     var shop = row.is_shop
-      ? '<span class="badge badge-shop"><span class="badge-spark" aria-hidden="true">●</span>فروشنده</span>'
-      : '<span class="badge badge-noshop">غیرفروشنده</span>';
+      ? '<span class="badge badge-shop"><span class="badge-spark" aria-hidden="true">●</span>فروشگاهی</span>'
+      : '<span class="badge badge-noshop">غیرفروشگاهی</span>';
     var cells = "";
     cells +=
-      '<td data-col="channel_id" data-label="شناسه"><a class="channel-id-link" dir="ltr" href="' +
+      '<td data-col="channel_id" data-label="شناسه" class="col-hidden"><a class="channel-id-link" dir="ltr" href="' +
       escapeAttribute(detailUrl) +
       '" title="باز کردن جزئیات کانال">' +
       escapeHtml(row.channel_id) +
@@ -319,7 +439,7 @@
     }
     if (columnAvailable("status")) {
       cells +=
-        '<td data-col="status" data-label="وضعیت">' +
+        '<td data-col="status" data-label="وضعیت" class="col-hidden">' +
         statusBadge(row.status, row.status_label) +
         "</td>";
     }
@@ -328,11 +448,11 @@
       categoryBadges(row.categories) +
       "</td>";
     cells +=
-      '<td data-col="is_shop" data-label="فروشنده">' + shop + "</td>";
+      '<td data-col="is_shop" data-label="فروشگاهی">' + shop + "</td>";
     if (columnAvailable("bio")) {
       cells +=
-        '<td data-col="bio" data-label="بیو" class="bio-cell"><span title="' +
-        escapeAttribute(row.bio_short || "") +
+        '<td data-col="bio" data-label="بیو" class="bio-cell col-hidden"><span title="' +
+        escapeAttribute(row.bio || "") +
         '">' +
         escapeHtml(row.bio_short || "—") +
         "</span></td>";
@@ -680,7 +800,7 @@
     }
     if (params.get("cat_exact")) {
       chips.push({
-        label: "فقط همین دسته‌ها",
+        label: "فقط دقیقاً این‌ها",
         key: "cat_exact",
         keys: ["cat_exact"]
       });
@@ -717,7 +837,7 @@
     var shop = params.get("shop");
     if (shop && shop !== "all") {
       chips.push({
-        label: "فروشنده: " + optionLabel("shop", shop),
+        label: "فروشگاهی: " + (shop === "yes" ? "بله" : "خیر"),
         key: "shop",
         keys: ["shop"]
       });
@@ -830,12 +950,16 @@
     if (resultsPanel) {
       resultsPanel.setAttribute("aria-busy", isLoading ? "true" : "false");
     }
+    if (tableLoading) {
+      tableLoading.hidden = !isLoading;
+    }
   }
 
   function fetchData(page) {
     var params = formParams();
     params.set("page", String(page || 1));
     var url = config.dataUrl + "?" + params.toString();
+    var sequence = (requestSequence += 1);
     setLoading(true);
     fetch(url, { headers: { "X-Requested-With": "XMLHttpRequest" } })
       .then(function (response) {
@@ -845,6 +969,7 @@
         return response.json();
       })
       .then(function (data) {
+        if (sequence !== requestSequence) return;
         var urlState = formParams();
         urlState.set("page", String(data.page));
         history.replaceState(
@@ -855,9 +980,11 @@
         );
         render(data, urlState);
       })
-      .catch(showError)
+      .catch(function (error) {
+        if (sequence === requestSequence) showError(error);
+      })
       .finally(function () {
-        setLoading(false);
+        if (sequence === requestSequence) setLoading(false);
       });
   }
 
@@ -873,15 +1000,16 @@
     try {
       var stored = JSON.parse(window.localStorage.getItem(COLUMNS_KEY));
       if (Array.isArray(stored)) {
-        var filtered = stored.filter(function (name) {
+        return stored.filter(function (name) {
           return AVAILABLE_COLUMNS.indexOf(name) !== -1;
         });
-        return filtered;
       }
     } catch (error) {
       /* ignore malformed storage */
     }
-    return AVAILABLE_COLUMNS.slice();
+    return DEFAULT_VISIBLE_COLUMNS.filter(function (name) {
+      return AVAILABLE_COLUMNS.indexOf(name) !== -1;
+    });
   }
 
   function applyColumnVisibility(columns) {
@@ -889,7 +1017,9 @@
       ? columns.filter(function (name) {
           return AVAILABLE_COLUMNS.indexOf(name) !== -1;
         })
-      : AVAILABLE_COLUMNS.slice();
+      : DEFAULT_VISIBLE_COLUMNS.filter(function (name) {
+          return AVAILABLE_COLUMNS.indexOf(name) !== -1;
+        });
     document.querySelectorAll("[data-col]").forEach(function (element) {
       element.classList.toggle(
         "col-hidden",
@@ -918,21 +1048,33 @@
   applyColumnVisibility(loadColumns());
 
   // --- Filter form events ---------------------------------------------------
-  form.addEventListener("input", function (event) {
-    var type = event.target.type;
-    if (type === "search" || type === "text" || type === "number") {
-      schedule(400);
-    }
-  });
-  form.addEventListener("change", function () {
-    updateExactLabel();
-    schedule(250);
-  });
-  form.addEventListener("submit", function (event) {
-    event.preventDefault();
-    window.clearTimeout(debounceTimer);
-    fetchData(1);
-  });
+  if (form) {
+    form.addEventListener("input", function (event) {
+      if (event.target.matches && event.target.matches("[data-cat-search]")) {
+        return;
+      }
+      if (event.target.hasAttribute("data-local-filter")) return;
+      var type = event.target.type;
+      if (type === "search" || type === "text" || type === "number") {
+        schedule(400);
+      }
+    });
+    form.addEventListener("change", function (event) {
+      if (event.target && event.target.name === "cats") {
+        renderCategoryPicker();
+      }
+      updateExactLabel();
+      schedule(250);
+    });
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      renderCategoryPicker();
+      updateExactLabel();
+      setCatPickerOpen(false);
+      window.clearTimeout(debounceTimer);
+      fetchData(1);
+    });
+  }
 
   document.querySelectorAll(".sort-btn").forEach(function (button) {
     button.addEventListener("click", function () {
@@ -949,22 +1091,26 @@
     });
   });
 
-  pagination.addEventListener("click", function (event) {
-    var button = event.target.closest("button[data-page]");
-    if (!button) {
-      return;
-    }
-    fetchData(Number(button.dataset.page));
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  });
+  if (pagination) {
+    pagination.addEventListener("click", function (event) {
+      var button = event.target.closest("button[data-page]");
+      if (!button) {
+        return;
+      }
+      fetchData(Number(button.dataset.page));
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  }
 
-  tbody.addEventListener("click", function (event) {
-    if (!event.target.closest("[data-clear-all]")) {
-      return;
-    }
-    resetForm();
-    fetchData(1);
-  });
+  if (tbody) {
+    tbody.addEventListener("click", function (event) {
+      if (!event.target.closest("[data-clear-all]")) {
+        return;
+      }
+      resetForm();
+      fetchData(1);
+    });
+  }
 
   if (activeFilters) {
     activeFilters.addEventListener("click", function (event) {
@@ -972,7 +1118,7 @@
       if (!button) {
         return;
       }
-      var params = new URLSearchParams(window.location.search);
+      var params = new URLSearchParams(formParams());
       var keys = button.dataset.clearKeys.split(",");
       keys.forEach(function (key) {
         if (button.dataset.clearValue !== undefined) {
@@ -995,6 +1141,16 @@
   }
 
   // --- Reset and saved filters ---------------------------------------------
+  function setSelectValue(name, value) {
+    var element = form.elements[name];
+    if (element) element.value = value;
+  }
+
+  function setCheckboxValue(name, checked) {
+    var element = form.elements[name];
+    if (element && element.type === "checkbox") element.checked = checked;
+  }
+
   function resetForm() {
     form.reset();
     ["q", "vmin", "vmax", "mmin", "mmax", "cat_min", "cat_max"].forEach(
@@ -1005,25 +1161,27 @@
         }
       }
     );
-    form.elements.vnull.value = "auto";
-    form.elements.cat_logic.value = "and";
-    form.elements.level.value = "both";
-    form.elements.shop.value = "all";
-    form.elements.mode.value = "all";
-    form.elements.sort.value = "members";
-    form.elements.dir.value = "desc";
-    form.elements.per_page.value = "50";
-    form.elements.cat_main.checked = false;
-    form.elements.uncategorized.checked = false;
-    if (form.elements.cat_exact) {
-      form.elements.cat_exact.checked = false;
-    }
+    setSelectValue("vnull", "auto");
+    setSelectValue("cat_logic", "and");
+    setSelectValue("level", "both");
+    setSelectValue("shop", "all");
+    setSelectValue("mode", "all");
+    setSelectValue("sort", "members");
+    setSelectValue("dir", "desc");
+    setSelectValue("per_page", "50");
+    setCheckboxValue("cat_main", false);
+    setCheckboxValue("uncategorized", false);
+    setCheckboxValue("shared_admin", false);
+    setCheckboxValue("cat_exact", false);
     form.querySelectorAll('[data-multi-group] input[type="checkbox"]').forEach(function (checkbox) {
       checkbox.checked = false;
     });
     form.querySelectorAll('input[name="scope"]').forEach(function (checkbox) {
       checkbox.checked = true;
     });
+    if (catSearch) catSearch.value = "";
+    filterCategoryOptions();
+    renderCategoryPicker();
     updateExactLabel();
   }
 
@@ -1047,7 +1205,12 @@
       if (first.type === "checkbox") {
         var checkedValues = params.getAll(key);
         elements.forEach(function (element) {
-          element.checked = checkedValues.indexOf(element.value) !== -1;
+          if (element.value === "1" || checkedValues.indexOf(element.value) !== -1) {
+            element.checked = checkedValues.indexOf(element.value) !== -1 ||
+              (element.value === "1" && checkedValues.indexOf("1") !== -1);
+          } else {
+            element.checked = false;
+          }
         });
         return;
       }
@@ -1065,6 +1228,7 @@
         checkbox.checked = true;
       });
     }
+    renderCategoryPicker();
     updateExactLabel();
     window.clearTimeout(debounceTimer);
     fetchData(Number(params.get("page") || 1));
@@ -1105,6 +1269,7 @@
     });
   }
   updateSortState();
+  renderCategoryPicker();
   updateExactLabel();
   renderActiveFilters(lastParams);
   updateExportLinks(lastParams);

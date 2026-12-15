@@ -94,7 +94,7 @@ class ListPresentationTests(Stage9Base):
         self.assertContains(response, "status-badge status-complete")
         self.assertContains(response, "badge badge-shop")
         self.assertContains(response, "cat-more")
-        self.assertContains(response, "+1")
+        self.assertContains(response, "+۲")
 
     def test_empty_state_offers_a_clear_action(self):
         response = self.list_response(q="هیچ‌چیز-پیدا-نمی‌شود")
@@ -121,7 +121,7 @@ class DetailPresentationTests(Stage9Base):
         self.assertContains(response, 'data-format="number" data-raw="1000"')
         self.assertContains(response, 'data-format="percent" data-raw="42.50"')
         self.assertContains(response, 'data-format="ratio" data-raw="30.0"')
-        self.assertContains(response, "نسبت به اعضا: 30.0٪")
+        self.assertContains(response, "نسبت به اعضا: ۳۰٪")
         self.assertContains(response, "ratio-track")
         self.assertContains(response, "ratio-fill")
 

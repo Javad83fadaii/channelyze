@@ -8,7 +8,7 @@
     <div class="alert alert-info">
       یک ایمپورت در حال اجراست:
       <a href="{% url 'importer:job' active_job.pk %}">{{ active_job.file_name }}</a>
-      ({{ active_job.progress }}٪) — تا پایان آن ایمپورت جدید شروع نمی‌شود.
+      ({{ active_job.progress|fa_number:"0" }}٪) — تا پایان آن ایمپورت جدید شروع نمی‌شود.
     </div>
   {% endif %}
 
@@ -63,7 +63,7 @@
             {% for file in files %}
               <tr>
                 <td dir="ltr">{{ file.name }}</td>
-                <td>{{ file.size_mb }} مگابایت</td>
+                <td>{{ file.size_mb|fa_number:"2" }} مگابایت</td>
                 <td dir="ltr">{{ file.modified }}</td>
                 <td>{{ file.ext }}</td>
                 <td>
@@ -93,8 +93,8 @@
               <tr>
                 <td>{{ template.name }}</td>
                 <td>{{ template.get_data_type_display }}</td>
-                <td>{{ template.headers|length }} ستون</td>
-                <td dir="ltr">{{ template.updated_at|date:"Y-m-d H:i" }}</td>
+                <td>{{ template.headers|length|fa_number:"0" }} ستون</td>
+                <td dir="ltr">{{ template.updated_at|jalali_datetime }}</td>
                 <td>
                   <form method="post" action="{% url 'importer:template_delete' template.pk %}">
                     {% csrf_token %}
@@ -129,9 +129,9 @@
                 <td>{% if item.is_preview %}پیش‌نمایش{% else %}ایمپورت{% endif %}</td>
                 <td>{{ item.get_mode_display }}</td>
                 <td><span class="badge badge-{{ item.status }}">{{ item.get_status_display }}</span></td>
-                <td>{{ item.progress }}٪</td>
-                <td dir="ltr" class="nowrap">{{ item.created }} / {{ item.updated }} / {{ item.rejected }}</td>
-                <td dir="ltr" class="nowrap">{{ item.created_at|date:"Y-m-d H:i" }}</td>
+                <td>{{ item.progress|fa_number:"0" }}٪</td>
+                <td dir="ltr" class="nowrap">{{ item.created|fa_number:"0" }} / {{ item.updated|fa_number:"0" }} / {{ item.rejected|fa_number:"0" }}</td>
+                <td dir="ltr" class="nowrap">{{ item.created_at|jalali_datetime }}</td>
               </tr>
             {% endfor %}
           </tbody>

@@ -10,10 +10,10 @@
         <h2 class="panel-title">نگاشت ستون‌ها — {{ file_name }}</h2>
         <p class="panel-text">
           نوع داده: <strong>{{ data_type_label }}</strong> ·
-          {{ headers|length }} ستون شناسایی شد.
+          {{ headers|length|fa_number:"0" }} ستون شناسایی شد.
           {% if selected_template %}
             <span class="badge badge-auto">قالب پیشنهادی: {{ selected_template.name }}</span>
-            {% if template_similarity %}<span class="form-hint">(شباهت {{ template_similarity }}٪)</span>{% endif %}
+            {% if template_similarity %}<span class="form-hint">(شباهت {{ template_similarity|fa_number:"1" }}٪)</span>{% endif %}
           {% endif %}
         </p>
       </div>
@@ -76,7 +76,7 @@
         <tbody>
           {% for row in preview_rows %}
             <tr>
-              <td class="muted">{{ row.number }}</td>
+              <td class="muted">{{ row.number|fa_number:"0" }}</td>
               {% for cell in row.cells %}<td dir="auto">{{ cell }}</td>{% endfor %}
             </tr>
           {% empty %}
@@ -183,7 +183,7 @@
         <details class="post-blocks" {% if post_blocks %}open{% endif %}>
           <summary class="section-head">
             <span class="panel-title">پست‌ها</span>
-            <span class="count-chip">{{ post_blocks|length }} بلوک پست شناسایی شد</span>
+            <span class="count-chip">{{ post_blocks|length|fa_number:"0" }} بلوک پست شناسایی شد</span>
           </summary>
           <p class="form-hint">
             بلوک‌ها از روی عنوان ستون‌ها خودکار تشخیص داده شدند. هر بلوک را می‌توانید خاموش کنید یا
@@ -196,7 +196,7 @@
                 <span class="badge">
                   {% if block.kind == 'latest' %}آخر{% elif block.kind == 'older' %}قدیمی‌تر{% else %}دیگر{% endif %}
                 </span>
-                <span class="form-hint">موقعیت {{ block.position }}</span>
+                <span class="form-hint">موقعیت {{ block.position|fa_number:"0" }}</span>
               </summary>
               <div class="post-block-body">
                 <label class="choice">

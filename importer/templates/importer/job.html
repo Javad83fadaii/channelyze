@@ -22,41 +22,41 @@
     <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ job.progress }}">
       <div class="progress-bar" data-progress-bar style="width: {{ job.progress }}%"></div>
     </div>
-    <p class="form-hint"><span data-progress-label>{{ job.progress }}</span>٪</p>
+    <p class="form-hint"><span data-progress-label>{{ job.progress|fa_number:"0" }}</span>٪</p>
 
     <div class="stat-grid">
       <div class="stat-card">
         <span class="stat-label">کل ردیف‌ها</span>
-        <strong class="stat-value" data-counter="total_rows">{{ job.total_rows }}</strong>
+        <strong class="stat-value" data-counter="total_rows">{{ job.total_rows|fa_number:"0" }}</strong>
       </div>
       <div class="stat-card">
         <span class="stat-label">{% if is_keywords %}کلیدواژه جدید{% else %}کانال جدید{% endif %}</span>
-        <strong class="stat-value" data-counter="created">{{ job.created }}</strong>
+        <strong class="stat-value" data-counter="created">{{ job.created|fa_number:"0" }}</strong>
       </div>
       <div class="stat-card">
         <span class="stat-label">{% if is_keywords %}بدون تغییر{% else %}کانال آپدیت‌شده{% endif %}</span>
-        <strong class="stat-value" data-counter="updated">{{ job.updated }}</strong>
+        <strong class="stat-value" data-counter="updated">{{ job.updated|fa_number:"0" }}</strong>
       </div>
       {% if not is_keywords %}
         <div class="stat-card">
           <span class="stat-label">قدیمی‌تر (ردشده)</span>
-          <strong class="stat-value" data-counter="skipped_older">{{ job.skipped_older }}</strong>
+          <strong class="stat-value" data-counter="skipped_older">{{ job.skipped_older|fa_number:"0" }}</strong>
         </div>
       {% endif %}
       <div class="stat-card">
         <span class="stat-label">{% if is_keywords %}ردیف نامعتبر{% else %}ردیف خراب{% endif %}</span>
-        <strong class="stat-value" data-counter="rejected">{{ job.rejected }}</strong>
+        <strong class="stat-value" data-counter="rejected">{{ job.rejected|fa_number:"0" }}</strong>
       </div>
       {% if not is_keywords %}
         <div class="stat-card">
           <span class="stat-label">پست نوشته‌شده</span>
-          <strong class="stat-value" data-counter="posts_created">{{ job.posts_created }}</strong>
+          <strong class="stat-value" data-counter="posts_created">{{ job.posts_created|fa_number:"0" }}</strong>
         </div>
       {% endif %}
     </div>
 
     {% if job.status == 'done' and summary.elapsed %}
-      <p class="form-hint">زمان اجرا: {{ summary.elapsed }} ثانیه</p>
+      <p class="form-hint">زمان اجرا: {{ summary.elapsed|fa_number:"1" }} ثانیه</p>
     {% endif %}
   </section>
 
@@ -65,23 +65,23 @@
       <h2 class="panel-title">۲) نتیجه پیش‌نمایش</h2>
       <p class="panel-text">
         {% if is_keywords %}
-          با این فایل <strong>{{ job.created }}</strong> کلیدواژه جدید ساخته می‌شود،
-          <strong>{{ job.updated }}</strong> مورد بدون تغییر می‌ماند و
-          <strong>{{ job.rejected }}</strong> ردیف نامعتبر است.
+          با این فایل <strong>{{ job.created|fa_number:"0" }}</strong> کلیدواژه جدید ساخته می‌شود،
+          <strong>{{ job.updated|fa_number:"0" }}</strong> مورد بدون تغییر می‌ماند و
+          <strong>{{ job.rejected|fa_number:"0" }}</strong> ردیف نامعتبر است.
         {% else %}
-          با این فایل <strong>{{ job.created }}</strong> کانال جدید ساخته می‌شود،
-          <strong>{{ job.updated }}</strong> کانال آپدیت می‌شود،
-          <strong>{{ job.skipped_older }}</strong> ردیف به‌خاطر قدیمی‌بودن رد می‌شود و
-          <strong>{{ job.rejected }}</strong> ردیف خراب است.
+          با این فایل <strong>{{ job.created|fa_number:"0" }}</strong> کانال جدید ساخته می‌شود،
+          <strong>{{ job.updated|fa_number:"0" }}</strong> کانال آپدیت می‌شود،
+          <strong>{{ job.skipped_older|fa_number:"0" }}</strong> ردیف به‌خاطر قدیمی‌بودن رد می‌شود و
+          <strong>{{ job.rejected|fa_number:"0" }}</strong> ردیف خراب است.
         {% endif %}
         {% if summary.unknown_status %}
-          وضعیت <strong>{{ summary.unknown_status }}</strong> ردیف ناشناخته بود و «بدون داده» ثبت می‌شود.
+          وضعیت <strong>{{ summary.unknown_status|fa_number:"0" }}</strong> ردیف ناشناخته بود و «بدون داده» ثبت می‌شود.
         {% endif %}
         {% if summary.view_percent_computed %}
-          درصد بازدید <strong>{{ summary.view_percent_computed }}</strong> ردیف از میانگین بازدید و اعضا محاسبه شد.
+          درصد بازدید <strong>{{ summary.view_percent_computed|fa_number:"0" }}</strong> ردیف از میانگین بازدید و اعضا محاسبه شد.
         {% endif %}
         {% if summary.manual_total %}
-          <br>دسته‌بندی دستی موجود: <strong>{{ summary.manual_total }}</strong> مورد؛ در حالت «حذف همه» پس از ایمپورت برگردانده می‌شوند.
+          <br>دسته‌بندی دستی موجود: <strong>{{ summary.manual_total|fa_number:"0" }}</strong> مورد؛ در حالت «حذف همه» پس از ایمپورت برگردانده می‌شوند.
         {% endif %}
       </p>
 
@@ -107,13 +107,13 @@
               <tbody>
                 {% for sample in samples %}
                   <tr>
-                    <td>{{ sample.row }}</td>
+                    <td>{{ sample.row|fa_number:"0" }}</td>
                     <td dir="ltr">{{ sample.channel_id }}</td>
                     <td>{{ sample.name|default:"—" }}</td>
                     <td>{{ sample.status_label|default:sample.status }}</td>
-                    <td>{{ sample.members|default_if_none:"—" }}</td>
-                    <td>{% if sample.view_percent is not None %}{{ sample.view_percent|floatformat:2 }}{% if sample.view_percent_computed %} (محاسبه‌شده){% endif %}{% else %}—{% endif %}</td>
-                    <td>{{ sample.posts }}</td>
+                    <td>{% if sample.members is not None %}{{ sample.members|fa_number:"0" }}{% else %}—{% endif %}</td>
+                    <td>{% if sample.view_percent is not None %}{{ sample.view_percent|floatformat:"-2"|fa_percent:"2" }}{% if sample.view_percent_computed %} (محاسبه‌شده){% endif %}{% else %}—{% endif %}</td>
+                    <td>{% if sample.posts is not None %}{{ sample.posts|fa_number:"0" }}{% else %}—{% endif %}</td>
                   </tr>
                 {% endfor %}
               </tbody>
@@ -123,7 +123,7 @@
       {% endif %}
 
       {% if rejected_samples %}
-        <h3 class="sub-title">نمونه ردیف‌های ردشده ({{ job.rejected }} مورد)</h3>
+        <h3 class="sub-title">نمونه ردیف‌های ردشده ({{ job.rejected|fa_number:"0" }} مورد)</h3>
         <div class="table-wrap">
           <table class="table">
             {% if is_keywords %}
@@ -142,7 +142,7 @@
               <tbody>
                 {% for item in rejected_samples %}
                   <tr>
-                    <td>{{ item.row }}</td>
+                    <td>{{ item.row|fa_number:"0" }}</td>
                     <td dir="ltr">{{ item.channel_id|default:"—" }}</td>
                     <td>{{ item.reason }}</td>
                   </tr>
@@ -191,14 +191,14 @@
         {% else %}
           <li>وضعیت‌ها: {{ summary.status_counts|default:"—" }}</li>
           {% if summary.warnings %}<li>هشدارها: {{ summary.warnings }} مورد (فایل خطاها را ببینید).</li>{% endif %}
-          {% if summary.unknown_status %}<li>وضعیت ناشناخته: {{ summary.unknown_status }} ردیف → «بدون داده».</li>{% endif %}
+          {% if summary.unknown_status %}<li>وضعیت ناشناخته: {{ summary.unknown_status|fa_number:"0" }} ردیف → «بدون داده».</li>{% endif %}
           {% if summary.unknown_forward %}<li>مقدار ناشناخته در «فورواردی»: {{ summary.unknown_forward }} مورد → «خیر».</li>{% endif %}
           {% if summary.invalid_dates %}<li>تاریخ نامعتبر: {{ summary.invalid_dates }} مورد → خالی ثبت شد.</li>{% endif %}
-          {% if summary.view_percent_computed %}<li>درصد محاسبه‌شده از میانگین: {{ summary.view_percent_computed }} ردیف.</li>{% endif %}
+          {% if summary.view_percent_computed %}<li>درصد محاسبه‌شده از میانگین: {{ summary.view_percent_computed|fa_number:"0" }} ردیف.</li>{% endif %}
           {% if summary.auto_post_ids %}<li>شناسه پست مصنوعی: {{ summary.auto_post_ids }} پست.</li>{% endif %}
           {% if summary.posts_over_cap %}<li>پست بیش از سقف: {{ summary.posts_over_cap }} مورد نادیده گرفته شد.</li>{% endif %}
           {% if summary.manual_total %}
-            <li>دسته‌های دستی: {{ summary.manual_total }} مورد — برگردانده {{ summary.manual_restored }}، گم‌شده {{ summary.manual_missing }}.</li>
+            <li>دسته‌های دستی: {{ summary.manual_total|fa_number:"0" }} مورد — برگردانده {{ summary.manual_restored }}، گم‌شده {{ summary.manual_missing }}.</li>
           {% endif %}
           {% if summary.database_backup %}<li>پشتیبان دیتابیس: <code dir="ltr">{{ summary.database_backup }}</code></li>{% endif %}
           {% if summary.manual_backup %}<li>پشتیبان دسته‌های دستی: <code dir="ltr">{{ summary.manual_backup }}</code></li>{% endif %}
@@ -227,6 +227,12 @@
         var statusLabel = document.querySelector("[data-status-label]");
         var counters = document.querySelectorAll("[data-counter]");
 
+        function formatNumber(value) {
+          return window.ChannelyzeFormat
+            ? window.ChannelyzeFormat.faNumber(value, 0)
+            : String(value);
+        }
+
         function tick() {
           fetch(url, { headers: { "Accept": "application/json" } })
             .then(function (response) {
@@ -235,12 +241,12 @@
             })
             .then(function (data) {
               if (bar) bar.style.width = data.progress + "%";
-              if (label) label.textContent = data.progress;
+              if (label) label.textContent = formatNumber(data.progress);
               if (statusLabel) statusLabel.textContent = data.status_label;
               counters.forEach(function (node) {
                 var key = node.getAttribute("data-counter");
                 if (data.counters && Object.prototype.hasOwnProperty.call(data.counters, key)) {
-                  node.textContent = data.counters[key];
+                  node.textContent = formatNumber(data.counters[key]);
                 }
               });
               if (data.status === "done" || data.status === "failed") {

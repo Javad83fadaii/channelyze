@@ -533,7 +533,7 @@ class PostBlockTests(DynamicTestBase):
         self.assertEqual(len(response.context["visible_posts"]), 2)
         self.assertEqual(len(response.context["hidden_posts"]), 8)
         self.assertContains(response, "نمایش بقیه")
-        self.assertContains(response, "8 پست دیگر")
+        self.assertContains(response, "۸ پست دیگر")
 
     def test_disabled_block_is_not_imported(self):
         headers = ["شناسه کانال", "نام کانال", "تعداد اعضا"]

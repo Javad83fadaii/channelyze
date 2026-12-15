@@ -334,8 +334,18 @@ def keyword_bulk_edit(request):
     return redirect(_back_to_keywords(request))
 
 
+MATCH_MODE_ALIASES = {
+    "exact": "exact",
+    "prefix": "prefix",
+    "contains": "contains",
+    "دقیق": "exact",
+    "پیشوند": "prefix",
+    "شامل": "contains",
+}
+
+
 def _bulk_keyword_objects(category, lines, default_strength):
-    """Parse «عبارت | weak | exact» lines into unsaved Keyword objects."""
+    """Parse «عبارت | ضعیف | دقیق» lines into unsaved Keyword objects."""
     if default_strength not in STRENGTH_ALIASES:
         default_strength = "strong"
     created = duplicates = invalid = 0
@@ -362,8 +372,8 @@ def _bulk_keyword_objects(category, lines, default_strength):
                 continue
             if part in STRENGTH_ALIASES:
                 strength = STRENGTH_ALIASES[part]
-            elif part in Keyword.MatchMode.values:
-                mode = part
+            elif part in MATCH_MODE_ALIASES:
+                mode = MATCH_MODE_ALIASES[part]
             else:
                 valid = False
                 break

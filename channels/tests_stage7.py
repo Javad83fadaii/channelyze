@@ -157,12 +157,12 @@ class DetailRenderTests(Stage7Base):
             "فروشگاه نمونه",
             "ch1",
             "کپی",
-            "1000",
-            "42.5",
-            "300",
-            "فروشنده",
+            "۱٬۰۰۰",
+            "۴۲٫۵٪",
+            "۳۰۰",
+            "فروشگاهی",
             "یادداشت مدیر",
-            "2026-01-02 03:04",
+            "۱۴۰۴/۱۰/۱۲ ۰۳:۰۴",
             "ok",
         ]:
             self.assertContains(response, text)
@@ -172,7 +172,7 @@ class DetailRenderTests(Stage7Base):
         self.assertContains(response, "پست قدیمی")
         self.assertContains(response, "فورواردی")
         self.assertContains(response, "در هر دو")
-        self.assertContains(response, "نسبت به اعضا: 30.0٪")
+        self.assertContains(response, "نسبت به اعضا: ۳۰٪")
         self.assertContains(response, "فروشگاهی/تجاری")
         self.assertContains(response, "قوی")
         self.assertContains(response, "خودکار")

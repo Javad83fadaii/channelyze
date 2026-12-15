@@ -12,14 +12,14 @@
       </div>
       <div class="stat-grid">
         <div class="stat-card"><span class="stat-label">حالت</span><strong class="stat-value">{% if import_report.mode == "replace" %}جایگزینی{% else %}افزودن موارد جدید{% endif %}</strong></div>
-        <div class="stat-card"><span class="stat-label">دسته‌های ساخته‌شده</span><strong class="stat-value">{{ import_report.categories_created }}</strong></div>
-        <div class="stat-card"><span class="stat-label">کلیدواژه‌های افزوده</span><strong class="stat-value">{{ import_report.created }}</strong></div>
-        <div class="stat-card"><span class="stat-label">تکراری رد‌شده</span><strong class="stat-value">{{ import_report.duplicates }}</strong></div>
-        <div class="stat-card"><span class="stat-label">بدون تغییر</span><strong class="stat-value">{{ import_report.unchanged }}</strong></div>
-        <div class="stat-card"><span class="stat-label">اختلاف امتیاز</span><strong class="stat-value">{{ import_report.score_differences }}</strong></div>
-        <div class="stat-card"><span class="stat-label">سطر نامعتبر</span><strong class="stat-value">{{ import_report.invalid }}</strong></div>
+        <div class="stat-card"><span class="stat-label">دسته‌های ساخته‌شده</span><strong class="stat-value">{{ import_report.categories_created|fa_number:"0" }}</strong></div>
+        <div class="stat-card"><span class="stat-label">کلیدواژه‌های افزوده</span><strong class="stat-value">{{ import_report.created|fa_number:"0" }}</strong></div>
+        <div class="stat-card"><span class="stat-label">تکراری رد‌شده</span><strong class="stat-value">{{ import_report.duplicates|fa_number:"0" }}</strong></div>
+        <div class="stat-card"><span class="stat-label">بدون تغییر</span><strong class="stat-value">{{ import_report.unchanged|fa_number:"0" }}</strong></div>
+        <div class="stat-card"><span class="stat-label">اختلاف امتیاز</span><strong class="stat-value">{{ import_report.score_differences|fa_number:"0" }}</strong></div>
+        <div class="stat-card"><span class="stat-label">سطر نامعتبر</span><strong class="stat-value">{{ import_report.invalid|fa_number:"0" }}</strong></div>
         {% if import_report.mode == "replace" %}
-          <div class="stat-card"><span class="stat-label">کلیدواژه‌های حذف‌شده</span><strong class="stat-value">{{ import_report.deleted }}</strong></div>
+          <div class="stat-card"><span class="stat-label">کلیدواژه‌های حذف‌شده</span><strong class="stat-value">{{ import_report.deleted|fa_number:"0" }}</strong></div>
         {% endif %}
       </div>
       {% if import_report.backup_path %}
@@ -55,8 +55,8 @@
         </div>
       </div>
       <div class="ws-status">
-        <span><b data-total-keywords>{{ total_keywords }}</b> کلیدواژه</span>
-        <span>{{ total_channels }} کانال</span>
+        <span><b data-total-keywords>{{ total_keywords|fa_number:"0" }}</b> کلیدواژه</span>
+        <span>{{ total_channels|fa_number:"0" }} کانال</span>
       </div>
     </section>
 
@@ -127,7 +127,7 @@
         <section class="kw-group" data-group="{{ group.name }}">
           <header class="kw-group-head">
             <h2 class="kw-group-title">{{ group.name }}</h2>
-            <span class="count-chip">{{ group.categories|length }} دسته</span>
+            <span class="count-chip">{{ group.categories|length|fa_number:"0" }} دسته</span>
             {% if group.name != "بدون گروه" %}
               <button type="button" class="btn-link" data-action="rename-group" data-group="{{ group.name }}">تغییر نام گروه</button>
             {% endif %}
@@ -149,12 +149,12 @@
                 {% endif %}
 
                 <span class="kw-counters">
-                  <span class="kw-stat">قوی <b data-count="strong">{{ category.strong_count }}</b></span>
-                  <span class="kw-stat">ضعیف <b data-count="weak">{{ category.weak_count }}</b></span>
-                  <span class="kw-stat">جریمه <b data-count="penalty">{{ category.penalty_count }}</b></span>
-                  <span class="kw-stat">غیرفعال <b data-count="inactive">{{ category.inactive_count }}</b></span>
-                  <span class="kw-stat">کانال <b data-count="channels">{{ category.channel_count }}</b></span>
-                  <span class="kw-stat kw-stat-total">کل <b data-count="total">{{ category.keyword_total }}</b></span>
+                  <span class="kw-stat">قوی <b data-count="strong">{{ category.strong_count|fa_number:"0" }}</b></span>
+                  <span class="kw-stat">ضعیف <b data-count="weak">{{ category.weak_count|fa_number:"0" }}</b></span>
+                  <span class="kw-stat">جریمه <b data-count="penalty">{{ category.penalty_count|fa_number:"0" }}</b></span>
+                  <span class="kw-stat">غیرفعال <b data-count="inactive">{{ category.inactive_count|fa_number:"0" }}</b></span>
+                  <span class="kw-stat">کانال <b data-count="channels">{{ category.channel_count|fa_number:"0" }}</b></span>
+                  <span class="kw-stat kw-stat-total">کل <b data-count="total">{{ category.keyword_total|fa_number:"0" }}</b></span>
                 </span>
 
                 <span class="kw-switches">

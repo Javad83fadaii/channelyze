@@ -47,10 +47,10 @@
             </select>
           </label>
           <div class="check-row">
-            <label><input type="checkbox" name="clean" value="1" {% if filters.clean %}checked{% endif %}> حذف bot و rejected</label>
+            <label><input type="checkbox" name="clean" value="1" {% if filters.clean %}checked{% endif %}> حذف ربات‌ها و ردشده‌ها</label>
           </div>
           <div class="check-row">
-            <label><input type="checkbox" name="show_unlikely" value="1" {% if filters.show_unlikely %}checked{% endif %}> نمایش آیدی‌های unlikely</label>
+            <label><input type="checkbox" name="show_unlikely" value="1" {% if filters.show_unlikely %}checked{% endif %}> نمایش آیدی‌های بعید</label>
           </div>
           <label class="field">
             <span class="field-label">آستانه حساب پرتکرار (N)</span>
@@ -79,7 +79,7 @@
             <label><input type="checkbox" name="cat_strong" value="1" {% if filters.category_strong %}checked{% endif %}> فقط دسته‌های قوی</label>
           </div>
           <div class="field multi-field" data-multi-group data-multi-name="cats">
-            <span class="field-label">کانال‌ها هم‌زمان این دسته‌ها را دارند (AND)</span>
+            <span class="field-label">کانال‌ها هم‌زمان این دسته‌ها را دارند</span>
             <p class="form-hint">برای دیدن ادمین‌های فقط یک دسته، روی «فقط همین» همان دسته بزنید.</p>
             <div class="multi-options">
               {% for category in categories %}
@@ -96,7 +96,7 @@
             </div>
           </div>
           <div class="check-row">
-            <label><input type="checkbox" name="shop_both" value="1" {% if filters.shop_both %}checked{% endif %}> هم کانال فروشنده و هم غیرفروشنده داشته باشد</label>
+            <label><input type="checkbox" name="shop_both" value="1" {% if filters.shop_both %}checked{% endif %}> هم کانال فروشگاهی و هم غیرفروشگاهی داشته باشد</label>
           </div>
         </section>
 
@@ -127,7 +127,7 @@
             <span class="field-label">تعداد در صفحه</span>
             <select name="per_page">
               {% for size in per_page_choices %}
-                <option value="{{ size }}" {% if filters.per_page == size %}selected{% endif %}>{{ size }}</option>
+                <option value="{{ size }}" {% if filters.per_page == size %}selected{% endif %}>{{ size|fa_number:"0" }}</option>
               {% endfor %}
             </select>
           </label>
@@ -147,14 +147,14 @@
       </div>
       <div class="results-toolbar">
         <div class="result-summary">
-          <strong>{{ result.total }}</strong>
+          <strong>{{ result.total|fa_number:"0" }}</strong>
           <span>ادمین</span>
-          <span class="form-hint">حداقل {{ filters.min_channels }} کانال</span>
+          <span class="form-hint">حداقل {{ filters.min_channels|fa_number:"0" }} کانال</span>
         </div>
         <div class="toolbar-actions">
           <a class="btn" href="{% url 'admins:export' 'xlsx' %}?{{ request.GET.urlencode }}">خروجی Excel</a>
           <a class="btn btn-secondary" href="{% url 'admins:export' 'csv' %}?{{ request.GET.urlencode }}">خروجی CSV</a>
-          <a class="btn btn-secondary" href="{% url 'admins:blocklist' %}">فهرست مسدود ({{ blocklist_count }})</a>
+          <a class="btn btn-secondary" href="{% url 'admins:blocklist' %}">فهرست مسدود ({{ blocklist_count|fa_number:"0" }})</a>
         </div>
       </div>
 
@@ -225,7 +225,7 @@
                   {% if row.confidence == 'likely' %}
                     <span class="badge badge-done">محتمل</span>
                   {% elif row.confidence == 'unlikely' %}
-                    <span class="badge badge-danger">نامحتمل</span>
+                    <span class="badge badge-danger">بعید</span>
                   {% elif row.confidence == 'suspected' %}
                     <span class="badge badge-probable">مشکوک</span>
                   {% endif %}
@@ -241,15 +241,15 @@
                     <span class="badge badge-probable">مشکوک</span>
                   {% endif %}
                 </td>
-                <td dir="ltr">{{ row.channel_count }}</td>
-                <td dir="ltr">{{ row.category_count }}</td>
+                <td dir="ltr">{{ row.channel_count|fa_number:"0" }}</td>
+                <td dir="ltr">{{ row.category_count|fa_number:"0" }}</td>
                 <td>
                   <div class="main-cats" title="{{ row.main_categories|join:'، ' }}">
                     {{ row.main_categories|join:"، "|default:"—" }}
                   </div>
                 </td>
-                <td dir="ltr">{{ row.members_total }}</td>
-                <td dir="ltr">{{ row.shop_count }}</td>
+                <td dir="ltr">{{ row.members_total|fa_number:"0" }}</td>
+                <td dir="ltr">{{ row.shop_count|fa_number:"0" }}</td>
                 <td><a class="btn btn-secondary btn-small" href="{% url 'admins:detail' row.id %}">مشاهده</a></td>
               </tr>
             {% empty %}
@@ -271,7 +271,7 @@
           {% query_replace page=1 as page_url %}<a class="btn btn-secondary page-btn" href="?{{ page_url }}" aria-label="اولین صفحه">«</a>
           {% query_replace page=result.page|add:'-1' as page_url %}<a class="btn btn-secondary page-btn" href="?{{ page_url }}">قبلی</a>
         {% endif %}
-        <span class="page-status">صفحه {{ result.page }} از {{ result.pages }}</span>
+        <span class="page-status">صفحه {{ result.page|fa_number:"0" }} از {{ result.pages|fa_number:"0" }}</span>
         {% if result.page < result.pages %}
           {% query_replace page=result.page|add:'1' as page_url %}<a class="btn btn-secondary page-btn" href="?{{ page_url }}">بعدی</a>
           {% query_replace page=result.pages as page_url %}<a class="btn btn-secondary page-btn" href="?{{ page_url }}" aria-label="آخرین صفحه">»</a>

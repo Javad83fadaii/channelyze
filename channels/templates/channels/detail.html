@@ -12,8 +12,9 @@
         <div class="detail-id-row">
           <code id="channel-id" dir="ltr">{{ channel.channel_id }}</code>
           <button type="button" class="btn btn-secondary btn-small" id="copy-channel-id" aria-label="کپی شناسه کانال">کپی</button>
+          <a class="btn btn-secondary btn-small" id="open-telegram" href="https://t.me/{{ channel.channel_id|urlencode }}" target="_blank" rel="noopener noreferrer" dir="ltr" title="باز کردن کانال در تلگرام">باز کردن در تلگرام</a>
           <span id="detail-shop" class="badge {% if channel.is_shop %}badge-shop{% else %}badge-noshop{% endif %}">
-            {% if channel.is_shop %}فروشنده{% else %}غیرفروشنده{% endif %}
+            {% if channel.is_shop %}فروشگاهی{% else %}غیرفروشگاهی{% endif %}
           </span>
         </div>
       </div>
@@ -24,25 +25,25 @@
         {% if channel.members is not None %}
           <span class="detail-stat">
             <span class="detail-stat-label">اعضا</span>
-            <span class="detail-stat-value num" dir="ltr" data-format="number" data-raw="{{ channel.members }}">{{ channel.members }}</span>
+            <span class="detail-stat-value num" dir="ltr" data-format="number" data-raw="{{ channel.members }}">{{ channel.members|fa_number:"0" }}</span>
           </span>
         {% endif %}
         {% if channel.view_percent is not None %}
           <span class="detail-stat">
             <span class="detail-stat-label">درصد بازدید</span>
-            <span class="detail-stat-value num" dir="ltr" data-format="percent" data-raw="{{ channel.view_percent|floatformat:'-2' }}">{{ channel.view_percent|floatformat:"-2" }}٪</span>
+            <span class="detail-stat-value num" dir="ltr" data-format="percent" data-raw="{{ channel.view_percent|floatformat:'-2' }}">{{ channel.view_percent|floatformat:"-2"|fa_percent:"2" }}</span>
           </span>
         {% endif %}
         {% if channel.avg_views_old is not None %}
           <span class="detail-stat">
             <span class="detail-stat-label">میانگین بازدید ۳ پست قدیمی</span>
-            <span class="detail-stat-value num" dir="ltr" data-format="number" data-raw="{{ channel.avg_views_old|floatformat:'-2' }}">{{ channel.avg_views_old|floatformat:"-2" }}</span>
+            <span class="detail-stat-value num" dir="ltr" data-format="number" data-raw="{{ channel.avg_views_old|floatformat:'-2' }}">{{ channel.avg_views_old|floatformat:"-2"|fa_number:"2" }}</span>
           </span>
         {% endif %}
         {% if channel.view_rate is not None %}
           <span class="detail-stat">
             <span class="detail-stat-label">نرخ بازدید</span>
-            <span class="detail-stat-value num" dir="ltr" data-format="ratio" data-raw="{{ channel.view_rate|floatformat:'-2' }}">{{ channel.view_rate|floatformat:"-2" }}</span>
+            <span class="detail-stat-value num" dir="ltr" data-format="ratio" data-raw="{{ channel.view_rate|floatformat:'-2' }}">نسبت به اعضا: {{ channel.view_rate|floatformat:"-2"|fa_percent:"1" }}</span>
           </span>
         {% endif %}
         {% if channel.status %}
@@ -71,7 +72,7 @@
         {% if channel.extracted_at %}
           <div class="detail-meta">
             <span class="meta-label">زمان استخراج</span>
-            <span class="meta-value" dir="ltr">{{ channel.extracted_at|date:"Y-m-d H:i" }}</span>
+            <span class="meta-value" dir="ltr">{{ channel.extracted_at|jalali_datetime }}</span>
           </div>
         {% endif %}
         {% if channel.result_type %}
@@ -128,7 +129,7 @@
     <section class="panel posts-panel" id="detail-posts">
       <div class="section-head">
         <h2 class="panel-title">پست‌ها</h2>
-        <span class="count-chip">{{ post_count }} پست</span>
+        <span class="count-chip">{{ post_count|fa_number:"0" }} پست</span>
       </div>
       {% for post in visible_posts %}
         {% include "channels/_post_card.html" with post=post %}
@@ -141,9 +142,9 @@
         </div>
         <div class="form-actions posts-toggle-row">
           <button type="button" class="btn btn-secondary" id="toggle-more-posts"
-                  data-more-label="نمایش بقیه ({{ hidden_posts|length }} پست دیگر)"
+                  data-more-label="نمایش بقیه ({{ hidden_posts|length|fa_number:"0" }} پست دیگر)"
                   data-close-label="بستن">
-            نمایش بقیه ({{ hidden_posts|length }} پست دیگر)
+            نمایش بقیه ({{ hidden_posts|length|fa_number:"0" }} پست دیگر)
           </button>
         </div>
       {% endif %}

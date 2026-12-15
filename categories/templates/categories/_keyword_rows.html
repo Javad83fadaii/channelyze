@@ -58,7 +58,7 @@
                 {% endfor %}
               </select>
             </td>
-            <td class="kw-adv nowrap" dir="ltr">{{ keyword.match_count }}</td>
+            <td class="kw-adv nowrap" dir="ltr">{{ keyword.match_count|fa_number:"0" }}</td>
           </tr>
         {% endfor %}
       </tbody>
@@ -92,8 +92,8 @@
     {% csrf_token %}
     <input type="hidden" name="category" value="{{ category_id }}">
     <label class="field">
-      <span class="field-label">هر خط یک کلیدواژه؛ اختیاری: <code dir="ltr">عبارت | weak | exact</code></span>
-      <textarea name="lines" rows="3" placeholder="آموزش آنلاین&#10;عطر | weak | exact"></textarea>
+      <span class="field-label">هر خط یک کلیدواژه؛ اختیاری: <code dir="ltr">عبارت | ضعیف | دقیق</code></span>
+      <textarea name="lines" rows="3" placeholder="آموزش آنلاین&#10;عطر | ضعیف | دقیق"></textarea>
     </label>
     <div class="form-actions">
       <select name="strength" aria-label="نوع پیش‌فرض">

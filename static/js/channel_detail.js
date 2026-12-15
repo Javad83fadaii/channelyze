@@ -8,15 +8,18 @@
   var container = document.getElementById("detail-categories");
   var flash = document.getElementById("detail-flash");
   var flashTimer = null;
+  var shared = window.ChannelyzeFormat || null;
   var FA_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
 
   function toFaDigits(value) {
+    if (shared) return shared.toFaDigits(value);
     return String(value).replace(/[0-9]/g, function (digit) {
       return FA_DIGITS[Number(digit)];
     });
   }
 
   function faNumber(value, maximumFractionDigits) {
+    if (shared) return shared.faNumber(value, maximumFractionDigits);
     if (value === null || value === undefined || value === "") {
       return "—";
     }
@@ -33,6 +36,10 @@
   }
 
   function applyNumberFormatting(root) {
+    if (shared) {
+      shared.applyFormatting(root || document);
+      return;
+    }
     var scope = root || document;
     scope.querySelectorAll("[data-format]").forEach(function (element) {
       var raw = element.getAttribute("data-raw");
@@ -106,7 +113,7 @@
     }
     var shop = document.getElementById("detail-shop");
     if (shop) {
-      shop.textContent = data.is_shop ? "فروشنده" : "غیرفروشنده";
+      shop.textContent = data.is_shop ? "فروشگاهی" : "غیرفروشگاهی";
       shop.classList.toggle("badge-shop", !!data.is_shop);
       shop.classList.toggle("badge-noshop", !data.is_shop);
     }

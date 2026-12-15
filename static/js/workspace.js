@@ -96,14 +96,21 @@
   function applyCounts(counts) {
     if (!counts) return;
     var totalEl = document.querySelector("[data-total-keywords]");
-    if (totalEl && counts.total_keywords != null) totalEl.textContent = counts.total_keywords;
+    function formatter() {
+    return window.ChannelyzeFormat || null;
+  }
+  function faCount(value) {
+    var fmt = formatter();
+    return fmt ? fmt.faNumber(value, 0) : String(value);
+  }
+  if (totalEl && counts.total_keywords != null) totalEl.textContent = faCount(counts.total_keywords);
     Object.keys(counts.categories || {}).forEach(function (id) {
       var card = categoryCard(id);
       if (!card) return;
       var values = counts.categories[id];
       ["total", "strong", "weak", "penalty", "inactive", "channels"].forEach(function (key) {
         var node = card.querySelector('[data-count="' + key + '"]');
-        if (node) node.textContent = values[key];
+        if (node) node.textContent = faCount(values[key]);
       });
     });
   }

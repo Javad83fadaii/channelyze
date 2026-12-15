@@ -2,7 +2,7 @@
 <div class="detail-cat-head">
   <div class="section-head">
     <h2 class="panel-title">دسته‌های کانال</h2>
-    <span class="count-chip">{{ categories|length }} دسته فعال</span>
+    <span class="count-chip">{{ categories|length|fa_number:"0" }} دسته فعال</span>
   </div>
   <form class="detail-add-form" method="post" action="{% url 'channels:category_add' channel.channel_id %}{% if list_query %}?{{ list_query }}{% endif %}">
     {% csrf_token %}
@@ -27,7 +27,7 @@
           <th scope="col">امتیاز</th>
           <th scope="col">سطح</th>
           <th scope="col">منبع</th>
-          <th scope="col">rank</th>
+          <th scope="col">رتبه</th>
           <th scope="col">نوع</th>
           <th scope="col">کلیدواژه‌های تطبیق‌خورده</th>
           <th scope="col">عملیات</th>
@@ -41,7 +41,7 @@
                 {% if link.rank == 1 %}<span class="cat-main" title="دسته اصلی" aria-label="دسته اصلی">★</span>{% endif %}{{ link.category.name }}
               </span>
             </td>
-            <td dir="ltr"><span class="num" data-format="number" data-raw="{{ link.score|floatformat:'-2' }}">{{ link.score|floatformat:"-2" }}</span></td>
+            <td dir="ltr"><span class="num" data-format="number" data-raw="{{ link.score|floatformat:'-2' }}">{{ link.score|floatformat:"-2"|fa_number:"2" }}</span></td>
             <td>
               {% if link.level == 'strong' %}
                 <span class="badge badge-done">قوی</span>
@@ -52,7 +52,7 @@
             <td>
               {% if link.source_type == 'manual' and not link.matched_keywords %}—{% else %}{{ link.get_source_display }}{% endif %}
             </td>
-            <td dir="ltr"><span class="num" data-format="number" data-raw="{{ link.rank }}">{{ link.rank }}</span></td>
+            <td dir="ltr"><span class="num" data-format="number" data-raw="{{ link.rank }}">{{ link.rank|fa_number:"0" }}</span></td>
             <td>
               {% if link.source_type == 'manual' %}
                 <span class="badge badge-type-custom">دستی</span>
@@ -87,7 +87,7 @@
 
 <section class="detail-excluded" aria-label="دسته‌های حذف‌شده دستی">
   <div class="section-head">
-    <h3 class="sub-title">دسته‌های حذف‌شده دستی ({{ excluded_categories|length }})</h3>
+    <h3 class="sub-title">دسته‌های حذف‌شده دستی ({{ excluded_categories|length|fa_number:"0" }})</h3>
     <span class="form-hint">این دسته‌ها در دسته‌بندی خودکار برنمی‌گردند.</span>
   </div>
   {% if excluded_categories %}
@@ -100,7 +100,7 @@
           {% for link in excluded_categories %}
             <tr>
               <td><span class="cat-badge cat-excluded" style="--cat-color: {{ link.category.color }};">{{ link.category.name }}</span></td>
-              <td dir="ltr"><span class="num" data-format="number" data-raw="{{ link.score|floatformat:'-2' }}">{{ link.score|floatformat:"-2" }}</span></td>
+              <td dir="ltr"><span class="num" data-format="number" data-raw="{{ link.score|floatformat:'-2' }}">{{ link.score|floatformat:"-2"|fa_number:"2" }}</span></td>
               <td><span class="badge">حذف‌شده</span></td>
               <td>
                 <button type="button" class="btn btn-secondary btn-small" data-action="restore" data-url="{% url 'channels:category_restore' channel.channel_id link.pk %}{% if list_query %}?{{ list_query }}{% endif %}" aria-label="بازگردانی دسته {{ link.category.name }}">بازگردانی</button>

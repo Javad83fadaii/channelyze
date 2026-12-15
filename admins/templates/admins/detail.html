@@ -17,21 +17,21 @@
             <span class="badge badge-probable">مشکوک</span>
           {% endif %}
           {% if admin.is_bot %}<span class="badge badge-probable">ربات</span>{% endif %}
-          {% if is_shared %}<span class="badge badge-shared" title="در بیش از {{ shared_threshold }} کانال">حساب پرتکرار</span>{% endif %}
+          {% if is_shared %}<span class="badge badge-shared" title="در بیش از {{ shared_threshold|fa_number:"0" }} کانال">حساب پرتکرار</span>{% endif %}
           <button type="button" class="btn btn-secondary btn-small" data-copy="{{ admin.handle }}" aria-label="کپی آیدی {{ admin.handle }}">کپی آیدی</button>
           {% if show_unlikely %}
-            <a class="btn btn-secondary btn-small" href="{% url 'admins:detail' admin.pk %}">پنهان کردن unlikely</a>
+            <a class="btn btn-secondary btn-small" href="{% url 'admins:detail' admin.pk %}" title="پنهان کردن ادمین‌های با اطمینان بعید">پنهان کردن موارد بعید</a>
           {% else %}
-            <a class="btn btn-secondary btn-small" href="{% url 'admins:detail' admin.pk %}?show_unlikely=1">نمایش unlikely</a>
+            <a class="btn btn-secondary btn-small" href="{% url 'admins:detail' admin.pk %}?show_unlikely=1" title="نمایش ادمین‌های با اطمینان بعید">نمایش موارد بعید</a>
           {% endif %}
         </div>
       </div>
     </div>
     <div class="detail-stat-bar" aria-label="آمار ادمین">
-      <span class="detail-stat"><span class="detail-stat-label">تعداد کانال</span><span class="detail-stat-value num" dir="ltr">{{ channel_count }}</span></span>
-      <span class="detail-stat"><span class="detail-stat-label">دسته‌های متمایز</span><span class="detail-stat-value num" dir="ltr">{{ category_count }}</span></span>
-      <span class="detail-stat"><span class="detail-stat-label">مجموع اعضا</span><span class="detail-stat-value num" dir="ltr">{{ members_total }}</span></span>
-      <span class="detail-stat"><span class="detail-stat-label">کانال فروشنده</span><span class="detail-stat-value num" dir="ltr">{{ shop_count }}</span></span>
+      <span class="detail-stat"><span class="detail-stat-label">تعداد کانال</span><span class="detail-stat-value num" dir="ltr">{{ channel_count|fa_number:"0" }}</span></span>
+      <span class="detail-stat"><span class="detail-stat-label">دسته‌های متمایز</span><span class="detail-stat-value num" dir="ltr">{{ category_count|fa_number:"0" }}</span></span>
+      <span class="detail-stat"><span class="detail-stat-label">مجموع اعضا</span><span class="detail-stat-value num" dir="ltr">{{ members_total|fa_number:"0" }}</span></span>
+      <span class="detail-stat"><span class="detail-stat-label">کانال فروشنده</span><span class="detail-stat-value num" dir="ltr">{{ shop_count|fa_number:"0" }}</span></span>
     </div>
     <div class="admin-global-actions">
       <form method="post" action="{% url 'admins:status' admin.pk %}">
@@ -56,7 +56,7 @@
   <section class="panel">
     <div class="section-head">
       <h2 class="panel-title">کانال‌های این ادمین</h2>
-      <span class="count-chip">{{ rows|length }} کانال</span>
+      <span class="count-chip">{{ rows|length|fa_number:"0" }} کانال</span>
     </div>
     {% if rows %}
       <div class="table-wrap">
@@ -80,8 +80,8 @@
               <tr>
                 <td><a href="{% url 'channels:detail' row.channel.channel_id %}">{{ row.channel.name|default:row.channel.channel_id }}</a></td>
                 <td dir="ltr"><code>{{ row.channel.channel_id }}</code></td>
-                <td dir="ltr">{% if row.channel.members is not None %}{{ row.channel.members }}{% else %}—{% endif %}</td>
-                <td dir="ltr">{% if row.channel.view_percent is not None %}{{ row.channel.view_percent|floatformat:"-2" }}٪{% else %}—{% endif %}</td>
+                <td dir="ltr">{% if row.channel.members is not None %}{{ row.channel.members|fa_number:"0" }}{% else %}—{% endif %}</td>
+                <td dir="ltr">{% if row.channel.view_percent is not None %}{{ row.channel.view_percent|floatformat:"-2"|fa_percent:"2" }}{% else %}—{% endif %}</td>
                 <td>
                   {% if row.main %}
                     <span class="cat-badge {% if row.main.level == 'strong' %}cat-strong{% else %}cat-probable{% endif %}" style="--cat-color: {{ row.main.color }};">{{ row.main.name }}</span>
@@ -94,13 +94,13 @@
                     {% empty %}<span class="muted">—</span>{% endfor %}
                   </div>
                 </td>
-                <td>{% if row.channel.is_shop %}<span class="badge badge-shop">فروشنده</span>{% else %}<span class="badge badge-noshop">غیرفروشنده</span>{% endif %}</td>
+                <td>{% if row.channel.is_shop %}<span class="badge badge-shop">فروشگاهی</span>{% else %}<span class="badge badge-noshop">غیرفروشگاهی</span>{% endif %}</td>
                 <td>
                   <span class="badge">{{ row.relation.get_source_display }}</span>
                   {% if row.relation.confidence == 'likely' %}
                     <span class="badge badge-done">محتمل</span>
                   {% elif row.relation.confidence == 'unlikely' %}
-                    <span class="badge badge-danger">نامحتمل</span>
+                    <span class="badge badge-danger">بعید</span>
                   {% else %}
                     <span class="badge badge-probable">مشکوک</span>
                   {% endif %}

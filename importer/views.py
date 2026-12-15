@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import time
 import uuid
+from datetime import datetime
 from pathlib import Path
 
 from django.conf import settings
@@ -18,6 +18,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from channels.models import Channel
+from core.formatting import format_jalali_datetime
 
 from .backups import (
     backup_retention,
@@ -83,8 +84,12 @@ def _available_files() -> list[dict]:
                     "name": path.name,
                     "size_mb": round(stat.st_size / 1_048_576, 2),
                     "size_bytes": stat.st_size,
-                    "modified": time.strftime(
-                        "%Y-%m-%d %H:%M", time.localtime(stat.st_mtime)
+                    "modified": format_jalali_datetime(
+                        timezone.localtime(
+                            datetime.fromtimestamp(
+                                stat.st_mtime, tz=timezone.get_current_timezone()
+                            )
+                        )
                     ),
                     "ext": path.suffix.lower().lstrip("."),
                 }

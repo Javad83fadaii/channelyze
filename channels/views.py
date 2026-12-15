@@ -79,6 +79,23 @@ def channel_list(request):
         for key in ("view_percent", "status", "bio")
         if availability.get(f"has_{key}")
     )
+    more_filters_open = bool(
+        filters.admin_query
+        or filters.shared_admin
+        or filters.statuses
+        or filters.view_null != "auto"
+        or filters.level != "both"
+        or filters.category_logic != "and"
+        or filters.category_exact
+        or filters.main_only
+        or filters.category_min is not None
+        or filters.category_max is not None
+        or filters.uncategorized
+        or filters.sort != "members"
+        or filters.direction != "desc"
+        or filters.per_page != 50
+        or filters.search_mode != "all"
+    )
     return render(
         request,
         "channels/list.html",
@@ -97,6 +114,7 @@ def channel_list(request):
             "data_url": reverse("channels:data"),
             "availability": availability,
             "column_count": column_count,
+            "more_filters_open": more_filters_open,
             "channel_config": {
                 "dataUrl": reverse("channels:data"),
                 "csvUrl": reverse("channels:export", args=["csv"]),

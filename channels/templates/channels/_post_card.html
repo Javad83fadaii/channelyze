@@ -1,13 +1,13 @@
 <details class="post-card">
   <summary class="post-summary">
     <span class="post-head">
-      <span class="badge badge-post-id" dir="ltr">#{{ post.post_id }}</span>
+      <span class="badge badge-post-id" dir="ltr">#{{ post.post_id|fa_digits }}</span>
       <span class="badge badge-kind badge-kind-{{ post.kind }}">{{ post.kind_label }}</span>
       {% if post.in_both %}<span class="badge badge-frequent" title="این پست در هر دو بخش آخر و قدیمی‌تر آمده است">در هر دو</span>{% endif %}
       {% if post.is_forwarded %}<span class="badge badge-pending">فورواردی</span>{% endif %}
-      <span class="post-views" dir="ltr"><span data-format="number" data-raw="{{ post.views }}">{{ post.views }}</span> بازدید</span>
+      <span class="post-views" dir="ltr"><span data-format="number" data-raw="{{ post.views }}">{{ post.views|fa_number:"0" }}</span> بازدید</span>
       {% if post.view_ratio is not None %}
-        <span class="badge badge-ratio" data-format="ratio" data-raw="{{ post.view_ratio }}">نسبت به اعضا: {{ post.view_ratio }}٪</span>
+        <span class="badge badge-ratio" data-format="ratio" data-raw="{{ post.view_ratio }}">نسبت به اعضا: {{ post.view_ratio|fa_percent:"1" }}</span>
       {% endif %}
     </span>
     {% if post.text %}
@@ -30,7 +30,7 @@
     {% endif %}
     <div class="post-foot">
       {% if post.published_at %}
-        <span dir="ltr">{{ post.published_at|date:"Y-m-d H:i" }}</span>
+        <span dir="ltr">{{ post.published_at|jalali_datetime }}</span>
       {% else %}
         <span class="muted">زمان انتشار ثبت نشده است</span>
       {% endif %}

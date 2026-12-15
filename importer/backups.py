@@ -29,6 +29,8 @@ from django.conf import settings
 from django.db import DatabaseError, connection
 from django.utils import timezone
 
+from core.formatting import format_fa_number, format_jalali_datetime
+
 AUTO_PREFIX = "db_auto_"
 MANUAL_PREFIX = "db_manual_"
 LEGACY_PREFIX = "db_"
@@ -53,7 +55,7 @@ class BackupInfo:
 
     @property
     def modified_label(self) -> str:
-        return timezone.localtime(self.modified_at).strftime("%Y-%m-%d %H:%M:%S")
+        return format_jalali_datetime(timezone.localtime(self.modified_at))
 
 
 def backups_dir() -> Path:
@@ -294,10 +296,10 @@ def restore_backup(
 
 def _format_size(value: int) -> str:
     if value >= 1_048_576:
-        return f"{value / 1_048_576:,.0f} مگابایت"
+        return f"{format_fa_number(value / 1_048_576, 0)} مگابایت"
     if value >= 1024:
-        return f"{value / 1024:,.0f} کیلوبایت"
-    return f"{value:,} بایت"
+        return f"{format_fa_number(value / 1024, 0)} کیلوبایت"
+    return f"{format_fa_number(value, 0)} بایت"
 
 
 def check_disk_space(csv_path: Path | str) -> tuple[bool, str]:
